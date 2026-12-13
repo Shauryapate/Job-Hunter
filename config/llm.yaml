@@ -1,0 +1,27 @@
+# Run-time LLM settings. Model names live here, never in code. See docs/adr/007.
+# "extract" and "write" are task names. Code asks for a task; this file maps it to a model.
+# Checked against provider docs on 2026-12-13. Re-check when a provider retires a model.
+
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    models:
+      extract: openai/gpt-oss-20b
+      write: openai/gpt-oss-120b
+    allow_personal: true      # may receive resume content (contact details are always removed first)
+    daily_call_limit: 800     # stay under the provider's daily request limit
+    timeout_seconds: 30
+  gemini:
+    base_url: https://generativelanguage.googleapis.com/v1beta
+    models:
+      extract: gemini-2.5-flash-lite
+      write: gemini-2.5-flash-lite
+    allow_personal: false     # free tier content may be used to improve Google products
+    daily_call_limit: 200
+    timeout_seconds: 30
+
+order: [groq, gemini]
+retries: 2
+backoff_seconds: 2
+cache:
+  enabled: true
