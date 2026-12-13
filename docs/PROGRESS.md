@@ -14,6 +14,8 @@ A new session must be able to continue from this file alone.
 - No `make` on this machine. Use `./jh.ps1`.
 - Project folder is inside OneDrive (slow installs). Use `UV_LINK_MODE=copy` and `PYTHONUTF8=1`.
 - No API keys and no Gmail credentials yet. Build with mocks.
+- PyPI is very slow on this network. To add packages, use the hash-checked mirror install in ADR-001.
+- Embedding library (`fastembed`) is not installed yet. Add it at the start of Phase 2 (ADR-004).
 - Git repo is at the project folder, branch `main`. Commits carry no AI attribution lines.
 - The real resume is at `data/resume/master_resume.pdf` (git-ignored). Never copy its content into tracked files.
 
@@ -28,7 +30,7 @@ A new session must be able to continue from this file alone.
 
 | # | Task | Owner | Status |
 |---|---|---|---|
-| 0.1 | Virtual environment and dependencies | Lead | in progress |
+| 0.1 | Virtual environment and dependencies | Lead | done |
 | 0.2 | Backend core: config, logging with redaction, DB base, models, Alembic, app shell, health | builder | todo |
 | 0.3 | LLM layer: Groq, Gemini, router with fallback, cache, JSON repair, usage log | senior-engineer | todo |
 | 0.4 | Resume: PDF text, facts bank schema, rule-based parser with grounding check | senior-engineer | todo |
