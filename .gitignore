@@ -31,3 +31,6 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Transfer folder between devices (not committed)
+handoff/

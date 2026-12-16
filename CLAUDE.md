@@ -30,12 +30,17 @@ All Python runs inside the project virtual environment `.venv` through `uv`. Nev
 | Tests with coverage | `uv run pytest --cov=jobhunter --cov-report=term-missing` |
 | Lint | `uv run ruff check backend` and `uv run ruff format --check backend` |
 | Types | `uv run mypy` |
-| API (dev) | `uv run uvicorn jobhunter.main:create_app --factory --reload --app-dir backend --port 8000` |
+| API (dev) | `uv run uvicorn jobhunter.main:create_app --factory --reload --app-dir backend --port 8100` |
 | Migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | Frontend | `cd frontend`, then `npm install`, then `npm run dev` |
 | Frontend checks | in `frontend`: `npm run typecheck`, `npm run build`, `npm test` |
 | Everything in Docker | `docker compose up` |
 | Shortcuts | `./jh.ps1 <task>` on Windows or `make <task>`. Tasks: `up`, `dev`, `test`, `lint`, `migrate`, `run-pipeline`, `backup` |
+
+Linux notes (current device since 2026-12-16):
+
+- Use `make <task>`; there is no PowerShell. `uv` is in `~/.local/bin` and Node 24 in `~/.nvm/versions/node/v24.24.0/bin`. Agent shells do not have them on PATH: start each command with `export PATH="$HOME/.local/bin:$HOME/.nvm/versions/node/v24.24.0/bin:$PATH"`.
+- Keep LF line endings. The other rules below (no `uv add`/`sync`/`lock`, `--no-sync`, ports, containers) apply here too.
 
 Windows notes:
 
@@ -43,6 +48,7 @@ Windows notes:
 - Only the Lead changes `pyproject.toml` and `uv.lock`. If you need a new package, stop and say so in your report. Never run `uv add`, `uv sync`, `uv lock` or `pip install` yourself: other agents may be working at the same time. Use `uv run --no-sync ...` for every command.
 - Frontend packages: only the agent that owns `frontend/` runs `npm install`.
 - There is no `make` on this machine. Test `jh.ps1`, not the Makefile.
+- Ports on the host (ADR-010): API `8100`, web app in Docker `8180`, Vite dev server `5173`. Never use 8000 or 8080 on the host: other projects of the owner use them. Never stop or change containers that do not belong to this project.
 
 ## Code rules
 
@@ -53,6 +59,7 @@ Windows notes:
 - Requests that contain resume text are marked `personal=True`. Providers that are not allowed personal data are skipped for them (ADR-007).
 - Tests never touch the live network, real Gmail or paid APIs. Use fixtures and mocks (`respx`).
 - One failing source or one bad LLM reply must never crash a run. Catch, record, continue.
+- Tailored resume (ADR-011): the only template is the owner's LaTeX file `data/resume/template/main.tex`, compiled with pdfLaTeX. Change content only, never the preamble, fonts, margins, spacing or section styling. Output is A4 and exactly one page, checked by code and tests. No HTML or ReportLab renderer. The LLM never writes LaTeX. DOCX is optional and off by default. Never copy the template into tracked files.
 - Commits: plain message, no AI attribution lines.
 
 ## Team and model routing

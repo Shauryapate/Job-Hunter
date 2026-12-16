@@ -23,5 +23,6 @@ providers:
 order: [groq, gemini]
 retries: 2
 backoff_seconds: 2
+max_wait_seconds: 30      # longest single wait between retries, also caps Retry-After
 cache:
   enabled: true

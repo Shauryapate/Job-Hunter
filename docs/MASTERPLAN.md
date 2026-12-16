@@ -44,7 +44,7 @@ No paid service is used anywhere. Free limits are small, so the app caches every
         |
    Today shortlist (max 15)
         |
-   tailor resume (truth guard) -> PDF/DOCX -> ATS check
+   tailor resume (truth guard) -> PDF from the owner's LaTeX template -> page and layout gate -> ATS check
         |
    email text -> Gmail DRAFT (never send) or apply pack
         |
@@ -60,7 +60,7 @@ Details are in `docs/ARCHITECTURE.md`.
 | 0 Foundation | Repo, venv, Docker, DB, config, LLM layer, logging, checks, resume facts bank | App and UI shell run. Owner can see and confirm the parsed resume. |
 | 1 Job finder | Sources A, B, E. Normalise, dedupe, store, scheduler, Jobs screen | Manual run stores real jobs from 3+ hiring systems and 10+ watchlist companies with no duplicates |
 | 2 Understanding and scoring | Extraction, flags, filters, scores, reasons, Today screen | Targets on 20 labelled postings are met (set in the phase plan) |
-| 3 Resume tailoring | Tailor engine, truth guard, keyword report, PDF, DOCX, ATS check, diff view | Adversarial tests pass: missing skills are never added |
+| 3 Resume tailoring | Tailor engine (reorder plus term swaps from an owner-controlled alias list; the AI only ranks), truth guard, keyword report, PDF from the owner's LaTeX template (ADR-011), engine check on every run, page and layout gate, ATS check, diff view, optional DOCX (off by default) | Adversarial tests pass: missing skills are never added and no swap outside the alias list is possible. Layout tests pass: A4, one page, same layout as the original PDF. Shown by `./jh.ps1 test-latex`, which runs the whole test suite in the Docker test stage with `JH_REQUIRE_LATEX=1`: pytest exit code 0; 0 failed, 0 errors, 0 skipped, 0 xfailed, 0 xpassed, 0 deselected; the number of passed `latex` tests equals the number `pytest --collect-only -m latex` lists and is at least the number in `backend/tests/latex_expected_count.txt`; every test in `backend/tests/latex_required.txt` passed. |
 | 4 Email, Gmail, tracker | Gmail, alert parsers, drafts, apply packs, tracker, follow-ups | Draft appears with right attachment. Nothing is ever sent. |
 | 5 Insight and hardening | Analytics, digest, backup, run log, setup guide | Fresh machine can be set up from README alone |
 | 6 Interview Coach | Section 11 of the prompt | Owner finishes a practice session and a mock interview |
@@ -78,7 +78,7 @@ Details are in `docs/ARCHITECTURE.md`.
 | R6 | **150 seed companies may have wrong links.** | Every seed starts as "unverified". A checker confirms the feed answers before the company is used. |
 | R7 | **Project folder is inside OneDrive.** OneDrive tries to sync `.venv` and `node_modules` (hundreds of thousands of small files). This is slow and can lock files. | Told the owner in `OWNER_TODO.md`. We use copy mode for installs. Best fix is to pause OneDrive sync for this folder. |
 | R8 | **No `make` on Windows.** | `jh.ps1` gives the same commands on Windows. `Makefile` is kept for Docker and Linux. (ADR-008) |
-| R9 | **HTML-to-PDF tools need extra system libraries on Windows.** | Build the PDF directly with ReportLab (pure Python). Output is real text, one column, no tables. (ADR-002) |
+| R9 | **The tailored resume must look exactly like the owner's own resume.** A new layout drawn by code would not. | Use the owner's LaTeX file as the only template and compile it with pdfLaTeX, the engine Overleaf used. Change content only: bullets keep the owner's words and are reordered, and the only word change is a swap of a term for its exact alias from a list the owner controls (for example ML and machine learning), only when the job ad uses the other form. The AI never writes resume text. A gate rejects any PDF that is not A4, not one page or has a different layout. The app also proves its engine on every tailoring run: it compiles the untouched file, compares it with the Overleaf PDF and runs a sandbox probe (the engine must not reach files outside its folder or start programs). The engine lives in the Docker image. With Docker nothing extra is needed. Without Docker (`./jh.ps1 dev`), tailored PDFs need a free TeX Live install. (ADR-011, replaces ADR-002) |
 | R10 | **Docker Desktop is heavy on a student laptop.** | The app also runs without Docker, from the venv with SQLite. Docker Compose stays the official one-command start. (ADR-001, ADR-003) |
 | R11 | **Parsing the resume wrongly** would poison everything after it. | Rule-based parser first, every fact must appear word for word in the PDF text, and the owner confirms the result on screen before it is used. |
 | R12 | **Build cost.** Workflows use many tokens. | One workflow per phase, scoped tightly. Routine work goes to Sonnet, only hard work to Opus. |
@@ -88,7 +88,7 @@ Details are in `docs/ARCHITECTURE.md`.
 Each real change has a short ADR in `docs/adr/`.
 
 1. **ADR-001** One Python virtual environment (`.venv`, made with `uv`) holds all dependencies. The owner asked for this. Docker uses the same lock file.
-2. **ADR-002** PDF is made with ReportLab, not HTML-to-PDF.
+2. **ADR-002** PDF was planned with ReportLab. Replaced by ADR-011.
 3. **ADR-003** Database is PostgreSQL in Docker and SQLite outside Docker and in tests. We only use column types that both support.
 4. **ADR-004** Embedding model is a small CPU model, loaded only when needed. Tests use a fake embedder.
 5. **ADR-005** No headless browser in version 1.
@@ -96,6 +96,8 @@ Each real change has a short ADR in `docs/adr/`.
 7. **ADR-007** Run-time LLM models chosen from today's provider docs. Personal contact data is removed before LLM calls.
 8. **ADR-008** `jh.ps1` task runner for Windows next to the `Makefile`.
 9. **ADR-009** Source D (job search APIs): decision recorded in Phase 1 after reading each API's terms.
+10. **ADR-010** Host ports 8100 and 8180. Ports 8000 and 8080 are used by other projects of the owner.
+11. **ADR-011** The tailored resume is built from the owner's own LaTeX file with pdfLaTeX. Content changes only. A4, one page, same layout, checked by tests. DOCX is optional and off. The owner asked for this.
 
 Small additions that cost little and help a lot:
 

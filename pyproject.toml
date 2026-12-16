@@ -29,6 +29,7 @@ dependencies = [
   "google-auth-oauthlib>=1.2",
   "google-auth-httplib2>=0.2",
   "numpy>=1.26",
+  "protego>=0.7",
 ]
 
 [dependency-groups]
@@ -70,6 +71,7 @@ testpaths = ["backend/tests"]
 pythonpath = ["backend"]
 addopts = "-q --strict-markers"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 markers = ["slow: needs real embedding model (skipped by default in CI)"]
 
 [tool.coverage.run]

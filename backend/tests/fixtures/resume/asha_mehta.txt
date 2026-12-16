@@ -1,0 +1,36 @@
+Asha Mehta
+asha.mehta@example.com — Linkedin
++91 90000 00000 — Pune, Maharashtra, India — Languages: English, Hindi, Marathi
+Education
+Northfield Institute of Technology, Maharashtra Aug,2022 - May,2026
+Bachelor of Engineering in Computer Engineering CGPA: 8.45
+Northfield Polytechnic, Maharashtra Jul.2019 - June.2022
+Diploma in Computer Engineering CGPA: 9.12
+Experience
+Brightlane Analytics – Machine Learning Intern January 2026 – Present
+– Built a demand forecasting service for 40 retail stores with PyTorch and FastAPI, cutting manual
+planning time by 30% across weekly cycles and sharing results with the operations team.
+– Designed an Event-
+Driven ingestion job on PostgreSQL that loads 2.5M rows nightly with retries and alerts.
+Quillstone Labs – Data Analyst Intern June 2025 – August 2025
+– Cleaned survey data with pandas and SQL and built three dashboards for the sales team.
+Projects GitHub
+RouteWise – Delivery Route Optimiser March 2026
+Tool: [Python, FastAPI, OR-Tools, PostgreSQL, Redis, Groq (Llama 3.3 70B), Docker]
+– Cut route planning time by 87% (12s→1.5s) by caching distance matrices in Redis and batching
+solver calls for 1,200+ daily orders across the city.
+– Served v3 of the planner API on FastAPI with 65 pytest tests and a 4-bit quantised re-ranker.
+Shelf Scanner June 2025
+Tool: [Python, PyTorch, OpenCV, Fine-tuning (QLoRA/PEFT), React]
+– Trained a 10-class shelf detector on 152 labelled photos with QLoRA adapters and flagged
+“out of stock” gaps with 91% precision.
+LedgerLens: Receipt to Ledger Converter Sep 2025
+Tool: [Python, Tesseract, pandas, Streamlit]
+– Parsed 300+ receipts per minute into ledger rows using Tesseract OCR and pandas/Streamlit views.
+Skills
+Programming: Python, SQL, C++, JavaScript
+Machine Learning: Scikit-learn, PyTorch, Fine-tuning (QLoRA/PEFT), Computer Vision (OpenCV/YOLO), Time
+Series Forecasting
+Data Engineering:ETL, PostgreSQL, Redis,Docker, Event-
+Driven Pipelines.
+Tools & Platforms: Git, GitHub, AWS (Basic), Groq, FastAPI.

@@ -1,7 +1,7 @@
 # ADR-002: Build the resume PDF with ReportLab, not HTML-to-PDF
 
 Date: 2026-12-13
-Status: Accepted
+Status: Replaced by ADR-011 on 2026-12-13. The owner's LaTeX file is now the only resume template. Kept for history.
 
 ## Context
 
