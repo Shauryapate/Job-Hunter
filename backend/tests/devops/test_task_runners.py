@@ -1,6 +1,8 @@
 """Checks for the task runners, the env example and the Docker files."""
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -193,3 +195,77 @@ def test_readme_helps_a_beginner() -> None:
         "`backup` (Phase 5)",
     ):
         assert needle in text
+
+
+# ---------------------------------------------------------------- run-pipeline options (12.6)
+
+
+def _fake_uv(tmp_path: Path, code: int = 0) -> Path:
+    """A stand-in for "uv run --no-sync" that prints the command it was given."""
+    script = tmp_path / "fake-uv"
+    script.write_text(f'#!/bin/sh\necho "$@"\nexit {code}\n', encoding="utf-8")
+    script.chmod(0o755)
+    return script
+
+
+def _make(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["make", "-s", "--no-print-directory", "-C", str(ROOT), *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
+def test_make_run_pipeline_passes_dry_run_and_only_on(tmp_path: Path) -> None:
+    fake = _fake_uv(tmp_path)
+    done = _make("run-pipeline", f"UV={fake}", "ARGS=--dry-run --only acme-analytics,globex-labs")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == (
+        "python -m jobhunter.cli run-pipeline --dry-run --only acme-analytics,globex-labs"
+    )
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="make is not installed")
+def test_make_run_pipeline_without_options_and_failure_is_not_hidden(tmp_path: Path) -> None:
+    plain = _make("run-pipeline", f"UV={_fake_uv(tmp_path)}")
+    assert plain.stdout.strip() == "python -m jobhunter.cli run-pipeline"
+    failing = _make("run-pipeline", f"UV={_fake_uv(tmp_path, code=1)}")
+    assert failing.returncode != 0  # a failed run, or a typo in an option, fails make
+
+
+def test_ps1_run_pipeline_passes_its_options_on() -> None:
+    text = _read("jh.ps1")
+    assert "[Parameter(ValueFromRemainingArguments = $true)]" in text
+    assert "[object[]]$TaskArgs = @()" in text
+    block = re.search(r"^    'run-pipeline' \{\n(.*?)\n    \}", text, re.MULTILINE | re.DOTALL)
+    assert block, "jh.ps1 has no run-pipeline block"
+    body = block.group(1)
+    assert "$cliArgs = Get-TaskArgs -Values $TaskArgs" in body
+    assert "& uv run --no-sync python -m jobhunter.cli run-pipeline @cliArgs" in body
+    assert "$code = $LASTEXITCODE" in body
+    assert "cmd.exe" not in body  # options never pass through a command string
+
+
+def test_ps1_task_options_are_flattened_and_limited_to_plain_words() -> None:
+    text = _read("jh.ps1")
+    function = re.search(r"function Get-TaskArgs \{(.*?)\n\}", text, re.DOTALL)
+    assert function
+    body = function.group(1)
+    assert "foreach ($word in @($value))" in body  # "--only a,b" unquoted arrives as an array
+    assert "'^[A-Za-z0-9_.,=-]+$'" in body
+    assert "throw" in body
+    allowed = re.compile(r"^[A-Za-z0-9_.,=-]+$")
+    for word in ("--dry-run", "--only", "acme-analytics,globex-labs"):
+        assert allowed.match(word)
+    for word in ("a;b", "$(x)", "a b", "`x", "a&b", "a|b", "'a'"):
+        assert not allowed.match(word)
+
+
+def test_help_texts_name_the_run_pipeline_options() -> None:
+    assert 'ARGS=\\"--dry-run --only slug1,slug2\\"' in _read("Makefile")
+    assert "run-pipeline  Fetch jobs now (options: --dry-run, --only slug1,slug2)" in _read(
+        "jh.ps1"
+    )

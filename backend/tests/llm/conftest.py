@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import pytest
 import respx
+import time_machine
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from respx.models import AllMockedAssertionError
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
@@ -15,7 +19,14 @@ from sqlalchemy.orm import Session
 from jobhunter.db.session import SessionLocal, ensure_default_user
 from jobhunter.llm.config import LLMConfig, parse_llm_config
 from jobhunter.llm.router import LLMRouter
+from tests.api.app_client import app_client
 from tests.llm.helpers import USER_ID, FakeSleep, config_data
+
+
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
+    """Test client with an allowed Host and the app header (section 12.5)."""
+    return app_client(app)
 
 
 @pytest.fixture(autouse=True)
@@ -39,6 +50,18 @@ def http_mock() -> Iterator[respx.MockRouter]:
         mock.resolve = resolve  # type: ignore[method-assign]
         yield mock
     assert not unmatched, f"unmocked HTTP requests: {unmatched}"
+
+
+# A fixed moment for budget tests, one second before midnight UTC: with the real clock a
+# test that adds calls and then counts "today" could cross midnight and flake.
+FROZEN_NOW = datetime(2026, 12, 13, 23, 59, 59, tzinfo=UTC)
+
+
+@pytest.fixture
+def frozen_clock() -> Iterator[datetime]:
+    """Freeze time (no ticking) for the whole test, for budget and per-day counts."""
+    with time_machine.travel(FROZEN_NOW, tick=False):
+        yield FROZEN_NOW
 
 
 @pytest.fixture

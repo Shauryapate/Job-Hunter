@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
@@ -9,8 +10,11 @@ from typing import Any, Protocol
 import httpx
 from pydantic import SecretStr
 
+from jobhunter.config import is_usable_key
 from jobhunter.llm.config import ProviderConfig
 from jobhunter.llm.types import LLMError, LLMRequest, LLMResponse
+
+logger = logging.getLogger(__name__)
 
 
 class LLMProvider(Protocol):
@@ -50,6 +54,21 @@ def _status_error(provider: str, response: httpx.Response) -> LLMError:
     return LLMError("http", f"{provider} returned HTTP {status}", status_code=status)
 
 
+def _checked_key(provider: str, api_key: SecretStr | None) -> SecretStr | None:
+    """The key, or None when it holds characters that a header must not carry."""
+    if api_key is None:
+        return None
+    if is_usable_key(api_key.get_secret_value().strip()):
+        return api_key
+    if api_key.get_secret_value().strip():
+        logger.warning(
+            "%s API key ignored: it must be printable ASCII without spaces; "
+            "the provider counts as not configured",
+            provider,
+        )
+    return None
+
+
 class HttpProvider:
     """Common plumbing: key handling, model lookup, POST with error mapping.
 
@@ -67,14 +86,14 @@ class HttpProvider:
         client: httpx.Client | None = None,
     ) -> None:
         self._config = config
-        self._api_key = api_key
+        self._api_key = _checked_key(self.name, api_key)
         self._client = client if client is not None else httpx.Client()
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(configured={self.is_configured()})"
 
     def is_configured(self) -> bool:
-        """True when an API key is set."""
+        """True when a usable API key is set (see is_usable_key)."""
         return bool(self._key())
 
     def model_for(self, request: LLMRequest) -> str:

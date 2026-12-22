@@ -9,6 +9,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from jobhunter.resume import service
+from tests.api.app_client import put_facts
 
 INVENTED = "Kubernetes Certified Administrator"
 
@@ -20,7 +21,7 @@ def _parse(client: TestClient) -> dict[str, Any]:
 
 
 def _put(client: TestClient, facts: dict[str, Any]) -> dict[str, Any]:
-    response = client.put("/api/resume/facts", json={"facts": facts})
+    response = put_facts(client, facts)
     assert response.status_code == 200, response.text
     return dict(response.json())
 

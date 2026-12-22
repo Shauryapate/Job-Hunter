@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from jobhunter.config import ConfigFileError, Settings, get_settings, load_yaml_config
 from jobhunter.llm import LLMConfigError, get_llm_router, load_llm_config
+from tests.api.app_client import app_client
 
 BAD_FILES = {
     "tab-indent": "providers:\n\tgroq: {}\n",
@@ -52,7 +53,7 @@ def test_status_api_with_yaml_syntax_error_returns_clean_500(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write_bad_config(tmp_path, BAD_FILES["unclosed-bracket"], monkeypatch)
-    quiet = TestClient(client.app, raise_server_exceptions=False)
+    quiet = app_client(client.app, raise_server_exceptions=False)
     response = quiet.get("/api/status")
     assert response.status_code == 500
     assert response.json() == {"detail": "config/llm.yaml is missing or invalid."}

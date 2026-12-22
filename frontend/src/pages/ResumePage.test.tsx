@@ -108,6 +108,27 @@ describe("ResumePage", () => {
     expect(screen.queryByRole("button", { name: "Confirm, this is correct" })).not.toBeInTheDocument();
   });
 
+  it("sends the loaded updated_at when confirming", async () => {
+    api.getResume.mockResolvedValue(makeResume({ updated_at: "2026-02-02T08:00:00Z" }));
+    api.confirmResume.mockResolvedValue(makeResume({ status: "confirmed", confirmed_at: "2026-03-05T12:00:00Z" }));
+    render(<ResumePage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm, this is correct" }));
+    await waitFor(() => expect(api.confirmResume).toHaveBeenCalledWith("2026-02-02T08:00:00Z"));
+  });
+
+  it("on 409 reloads the resume and shows a plain message, for save too", async () => {
+    const conflict = Object.assign(new Error("Resume changed."), { status: 409 });
+    api.getResume.mockResolvedValue(makeResume({ updated_at: "2026-02-02T08:00:00Z" }));
+    api.saveResumeFacts.mockRejectedValue(conflict);
+    render(<ResumePage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed somewhere else");
+    expect(api.saveResumeFacts.mock.calls[0][1]).toBe("2026-02-02T08:00:00Z");
+    await waitFor(() => expect(api.getResume).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
   it("asks before re-reading and only then calls parse", async () => {
     api.getResume.mockResolvedValue(makeResume());
     api.parseResume.mockResolvedValue(makeResume());

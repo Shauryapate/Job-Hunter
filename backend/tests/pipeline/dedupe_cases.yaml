@@ -1,0 +1,734 @@
+# Labelled pairs for the duplicate rules (ADR-013, ARCHITECTURE 12.9). All companies and postings
+# are made up.
+#
+# Each case stores job `a` first (normalise -> find_match -> upsert, like a run), then asks
+# find_match about job `b`. label "same" means b is the same opening as a, "different" means it
+# must stay its own job. test_dedupe.py counts wrong merges (target 0) and the share of "same"
+# pairs found (target at least 90 percent), and prints both.
+#
+# Job fields (all optional; defaults in test_dedupe.py):
+#   kind, key, id          source kind, source key, external id (default greenhouse / acmeanalytics)
+#   title, company         as the source gives them (default company "Acme Analytics")
+#   company_ref            the watchlist company it was read for (default "acme"; null for none)
+#   location, workplace    location text and feed hint (default "Pune, India", unknown)
+#   url, apply_url         default: the feed's job URL built from kind, key and id
+#   posted_days_ago        posted date before the run (default: none)
+# Only for a:
+#   closed_days_ago        a was closed this many days before b arrives
+#   missing_count          a was missed this many complete reads (still open)
+
+cases:
+  # ---------------------------------------------------------------- two sources, one opening
+  - name: feed and careers page, same title and city
+    label: same
+    a: {id: "101", title: Data Scientist}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: "https://careers.acmeanalytics.example/jobs/data-scientist",
+        url: "https://careers.acmeanalytics.example/jobs/data-scientist", title: Data Scientist}
+
+  - name: careers page links to the feed posting with tracking parameters
+    label: same
+    a: {id: "102", title: Machine Learning Engineer}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-102, title: ML Engineer - Pune,
+        url: "https://boards.greenhouse.io/acmeanalytics/jobs/102/?utm_source=careers&gh_src=site"}
+
+  - name: manual add of the same link with a page title
+    label: same
+    a: {id: "103", title: Data Analyst}
+    b: {kind: manual, key: manual, id: m-103, title: "Data Analyst | Acme Analytics", company: Acme Analytics Pvt Ltd,
+        company_ref: null, url: "https://boards.greenhouse.io/acmeanalytics/jobs/103"}
+
+  - name: manual add with the "job application for" page title
+    label: same
+    a: {id: "104", title: Data Scientist}
+    b: {kind: manual, key: manual, id: m-104, title: Job Application for Data Scientist at Acme Analytics,
+        company_ref: null, url: "https://boards.greenhouse.io/acmeanalytics/jobs/104#app"}
+
+  - name: manual text add of a stored job, company typed with a suffix
+    label: same
+    a: {id: "105", title: Senior Data Engineer, location: "Bengaluru, Karnataka, India"}
+    b: {kind: manual, key: manual, id: m-105, title: Sr. Data Engineer, company: Acme Analytics Private Limited,
+        company_ref: null, location: Bangalore, url: "https://acmeanalytics.example/about"}
+
+  - name: lever apply link is the careers page posting link
+    label: same
+    a: {kind: lever, key: acme, id: 0f1e2d3c, title: Data Engineer,
+        url: "https://jobs.lever.co/acme/0f1e2d3c", apply_url: "https://jobs.lever.co/acme/0f1e2d3c/apply"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-0f1e, title: Data Engineer,
+        url: "https://jobs.lever.co/acme/0f1e2d3c/apply/"}
+
+  - name: company moved from lever to ashby, same opening on both
+    label: same
+    a: {kind: lever, key: acme, id: 9a8b7c, title: Analytics Engineer, location: Hyderabad}
+    b: {kind: ashby, key: acme, id: 5d6e7f, title: Analytics Engineer, location: "Hyderabad, Telangana"}
+
+  - name: one company with two greenhouse boards
+    label: same
+    a: {key: acmeindia, id: "201", title: Product Analyst}
+    b: {key: acmeglobal, id: "9201", title: Product Analyst}
+
+  - name: careers page title carries the company name
+    label: same
+    a: {id: "106", title: Data Scientist}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-106, title: Data Scientist - Acme Analytics,
+        url: "https://careers.acmeanalytics.example/jobs/106-data-scientist"}
+
+  # ---------------------------------------------------------------- spelling of titles
+  - name: requisition code in one title
+    label: same
+    a: {id: "301", title: Data Scientist (R-10234)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-301, title: Data Scientist,
+        url: "https://careers.acmeanalytics.example/jobs/301"}
+
+  - name: trailing city in one title
+    label: same
+    a: {id: "302", title: Data Scientist - Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-302, title: Data Scientist,
+        url: "https://careers.acmeanalytics.example/jobs/302"}
+
+  - name: trailing city in brackets after a team name
+    label: same
+    a: {id: "303", title: "Data Scientist, Payments (Bengaluru)", location: Bengaluru}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-303, title: "Data Scientist, Payments",
+        location: Bangalore, url: "https://careers.acmeanalytics.example/jobs/303"}
+
+  - name: word order
+    label: same
+    a: {id: "304", title: "Engineer, Machine Learning"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-304, title: Machine Learning Engineer,
+        url: "https://careers.acmeanalytics.example/jobs/304"}
+
+  - name: case, dashes and spaces
+    label: same
+    a: {id: "305", title: "DATA SCIENTIST – NLP"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-305, title: Data Scientist - NLP,
+        url: "https://careers.acmeanalytics.example/jobs/305"}
+
+  - name: slash and hyphen
+    label: same
+    a: {id: "306", title: AI/ML Engineer}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-306, title: AI-ML Engineer,
+        url: "https://careers.acmeanalytics.example/jobs/306"}
+
+  - name: Sr. and Senior
+    label: same
+    a: {id: "307", title: Sr. Data Scientist}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-307, title: Senior Data Scientist,
+        url: "https://careers.acmeanalytics.example/jobs/307"}
+
+  - name: Jr and Junior
+    label: same
+    a: {id: "308", title: Jr Data Analyst}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-308, title: Junior Data Analyst,
+        url: "https://careers.acmeanalytics.example/jobs/308"}
+
+  - name: roman and plain level number
+    label: same
+    a: {id: "309", title: Data Scientist II}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-309, title: Data Scientist 2,
+        url: "https://careers.acmeanalytics.example/jobs/309"}
+
+  # ---------------------------------------------------------------- companies
+  - name: company suffix on one side, no watchlist company
+    label: same
+    a: {id: "401", title: Data Engineer, company_ref: null}
+    b: {kind: manual, key: manual, id: m-401, title: Data Engineer, company: Acme Analytics Pvt. Ltd.,
+        company_ref: null, url: "https://acmeanalytics.example/jobs/401"}
+
+  - name: different company, same title and city
+    label: different
+    a: {id: "402", title: Data Scientist, company_ref: null}
+    b: {kind: manual, key: manual, id: m-402, title: Data Scientist, company: Acme Labs, company_ref: null,
+        url: "https://acmelabs.example/jobs/402"}
+
+  - name: real word in the name is kept (Acme Technologies is not Acme)
+    label: different
+    a: {id: "403", title: Data Analyst, company: Acme, company_ref: null}
+    b: {kind: manual, key: manual, id: m-403, title: Data Analyst, company: Acme Technologies,
+        company_ref: null, url: "https://acmetech.example/jobs/403"}
+
+  - name: two watchlist companies with the same name
+    label: different
+    a: {id: "404", title: Data Scientist}
+    b: {kind: lever, key: acmeanalytics2, id: x404, title: Data Scientist, company_ref: acme2}
+
+  - name: two companies behind one shared link
+    label: different
+    a: {id: "405", title: Data Scientist, url: "https://jobs.example-agency.example/posting/405"}
+    b: {kind: manual, key: manual, id: m-405, title: Data Scientist, company: Blue Heron Labs, company_ref: null,
+        url: "https://jobs.example-agency.example/posting/405"}
+
+  # ---------------------------------------------------------------- levels
+  - name: Data Scientist I and II
+    label: different
+    a: {id: "501", title: Data Scientist I}
+    b: {id: "502", title: Data Scientist II}
+
+  - name: Data Scientist and Data Scientist I
+    label: different
+    a: {id: "503", title: Data Scientist}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-503, title: Data Scientist I,
+        url: "https://careers.acmeanalytics.example/jobs/503"}
+
+  - name: Senior and no level
+    label: different
+    a: {id: "504", title: Senior Data Scientist}
+    b: {id: "505", title: Data Scientist}
+
+  - name: Lead and Senior
+    label: different
+    a: {id: "506", title: Lead Data Scientist}
+    b: {id: "507", title: Senior Data Scientist}
+
+  - name: Staff and Senior
+    label: different
+    a: {id: "508", title: Staff ML Engineer}
+    b: {id: "509", title: Senior ML Engineer}
+
+  - name: intern and full-time
+    label: different
+    a: {id: "510", title: Data Scientist Intern}
+    b: {id: "511", title: Data Scientist}
+
+  - name: same link but another level in the title
+    label: different
+    a: {id: "512", title: Data Scientist II, url: "https://careers.acmeanalytics.example/jobs"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-512, title: Data Scientist III,
+        url: "https://careers.acmeanalytics.example/jobs/"}
+
+  # ---------------------------------------------------------------- places
+  - name: Pune and Bangalore
+    label: different
+    a: {id: "601", title: Data Scientist, location: Pune}
+    b: {id: "602", title: Data Scientist, location: Bangalore}
+
+  - name: Gurgaon and Noida
+    label: different
+    a: {id: "603", title: Data Analyst, location: "Gurugram, Haryana"}
+    b: {id: "604", title: Data Analyst, location: "Noida, Uttar Pradesh"}
+
+  - name: Bengaluru and Bangalore
+    label: same
+    a: {id: "605", title: Data Engineer, location: Bengaluru}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-605, title: Data Engineer, location: Bangalore,
+        url: "https://careers.acmeanalytics.example/jobs/605"}
+
+  - name: one side has no city
+    label: same
+    a: {id: "606", title: Analytics Engineer, location: Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-606, title: Analytics Engineer, location: "",
+        url: "https://careers.acmeanalytics.example/jobs/606"}
+
+  - name: city lists overlap
+    label: same
+    a: {id: "607", title: NLP Engineer, location: "Pune; Bangalore"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-607, title: NLP Engineer, location: Bengaluru,
+        url: "https://careers.acmeanalytics.example/jobs/607"}
+
+  - name: hybrid and onsite in the same city
+    label: same
+    a: {id: "608", title: Data Scientist, location: Hybrid - Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-608, title: Data Scientist, location: Pune,
+        url: "https://careers.acmeanalytics.example/jobs/608"}
+
+  - name: India and London (manual job abroad)
+    label: different
+    a: {id: "609", title: Data Scientist, location: Bangalore}
+    b: {kind: manual, key: manual, id: m-609, title: Data Scientist, company_ref: null, location: "London, UK",
+        url: "https://acmeanalytics.example/jobs/london-ds"}
+
+  # ---------------------------------------------------------------- re-posts and time
+  - name: re-post with a new id after the old one closed
+    label: same
+    a: {id: "701", title: Data Scientist, posted_days_ago: 30, closed_days_ago: 3}
+    b: {id: "702", title: Data Scientist, posted_days_ago: 2}
+
+  - name: re-post with a requisition code, old one closed last week
+    label: same
+    a: {id: "703", title: Data Engineer (R-7001), posted_days_ago: 25, closed_days_ago: 7}
+    b: {id: "704", title: Data Engineer (R-7044), posted_days_ago: 1}
+
+  - name: re-post while the old posting is still listed once more (expected miss)
+    label: same
+    a: {id: "705", title: Product Analyst, posted_days_ago: 20, missing_count: 1}
+    b: {id: "706", title: Product Analyst, posted_days_ago: 1}
+
+  - name: posted months apart from two sources
+    label: different
+    a: {id: "707", title: Data Scientist, posted_days_ago: 140}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-707, title: Data Scientist, posted_days_ago: 3,
+        url: "https://careers.acmeanalytics.example/jobs/707"}
+
+  - name: old job closed long ago, same title again
+    label: different
+    a: {id: "708", title: ML Engineer, closed_days_ago: 120}
+    b: {id: "709", title: ML Engineer}
+
+  - name: old job closed long ago, same link again
+    label: different
+    a: {kind: careers_page, key: careers.acmeanalytics.example, id: c-710, title: Data Analyst, closed_days_ago: 90,
+        url: "https://careers.acmeanalytics.example/jobs/data-analyst"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-711, title: Data Analyst,
+        url: "https://careers.acmeanalytics.example/jobs/data-analyst"}
+
+  # ---------------------------------------------------------------- different openings
+  - name: same feed lists two postings with the same title
+    label: different
+    a: {id: "801", title: Data Scientist}
+    b: {id: "802", title: Data Scientist}
+
+  - name: careers page where every posting has the page link
+    label: different
+    a: {kind: careers_page, key: careers.acmeanalytics.example, id: ld-1, title: Data Scientist,
+        url: "https://careers.acmeanalytics.example/careers"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: ld-2, title: Data Analyst,
+        url: "https://careers.acmeanalytics.example/careers"}
+
+  - name: manual add of a shared careers page link, another role
+    label: different
+    a: {kind: careers_page, key: careers.acmeanalytics.example, id: ld-3, title: Data Scientist,
+        url: "https://careers.acmeanalytics.example/open-roles"}
+    b: {kind: manual, key: manual, id: m-ld-3, title: Data Analyst, company_ref: null,
+        url: "https://careers.acmeanalytics.example/open-roles?utm_campaign=x"}
+
+  - name: one shared apply page, different roles
+    label: different
+    a: {id: "803", title: Data Engineer, apply_url: "https://acmeanalytics.example/apply"}
+    b: {kind: manual, key: manual, id: m-803, title: ML Engineer, company_ref: null,
+        url: "https://acmeanalytics.example/apply"}
+
+  - name: Data Scientist and Data Analyst
+    label: different
+    a: {id: "804", title: Data Scientist}
+    b: {id: "805", title: Data Analyst}
+
+  - name: ML Engineer and MLOps Engineer
+    label: different
+    a: {id: "806", title: ML Engineer}
+    b: {id: "807", title: MLOps Engineer}
+
+  - name: two teams of one role
+    label: different
+    a: {id: "808", title: Data Scientist - NLP}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-808, title: Data Scientist - Computer Vision,
+        url: "https://careers.acmeanalytics.example/jobs/808"}
+
+  - name: a more specific title
+    label: different
+    a: {id: "809", title: Data Engineer}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-809, title: "Data Engineer, Streaming Platform",
+        url: "https://careers.acmeanalytics.example/jobs/809"}
+
+  - name: Senior Data Analyst and Senior Data Engineer
+    label: different
+    a: {id: "810", title: Senior Data Analyst}
+    b: {id: "811", title: Senior Data Engineer}
+
+  # ---------------------------------------------------------------- QC1 attacks (B4 to B7)
+  # b comes from another source kind than a, so the same-feed guard cannot hide a broken rule.
+  - name: "B4 P1: level codes L4 and L5"
+    label: different
+    a: {id: "901", title: Data Scientist L4}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-901, title: Data Scientist L5,
+        url: "https://careers.acmeanalytics.example/jobs/901"}
+
+  - name: "B4 P2: level codes IC3 and IC4"
+    label: different
+    a: {id: "902", title: Data Scientist IC3}
+    b: {kind: manual, key: manual, id: m-902, title: Data Scientist IC4, company_ref: null,
+        url: "https://acmeanalytics.example/jobs/ic4"}
+
+  - name: "B4 P3: level codes E5 and E6"
+    label: different
+    a: {id: "903", title: Data Scientist E5}
+    b: {kind: lever, key: acme, id: e6-903, title: Data Scientist E6}
+
+  - name: "B4 P4: Grade B and Grade C"
+    label: different
+    a: {id: "904", title: Data Scientist Grade B}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-904, title: Data Scientist Grade C,
+        url: "https://careers.acmeanalytics.example/jobs/904"}
+
+  - name: "B4: L2 Support and L3 Support"
+    label: different
+    a: {id: "905", title: L2 Support Engineer}
+    b: {kind: ashby, key: acme, id: a-905, title: L3 Support Engineer}
+
+  - name: "B4: Band 3 and Band 4"
+    label: different
+    a: {id: "906", title: Data Analyst Band 3}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-906, title: Data Analyst Band 4,
+        url: "https://careers.acmeanalytics.example/jobs/906"}
+
+  - name: "B4: one level code in two spellings"
+    label: same
+    a: {id: "907", title: Data Scientist L4}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-907, title: Data Scientist (L-4),
+        url: "https://careers.acmeanalytics.example/jobs/907"}
+
+  - name: "B5: city only in a pasted title, the stored job is in Pune"
+    label: different
+    a: {id: "911", title: Data Scientist, location: Pune}
+    b: {kind: manual, key: manual, id: m-911, title: Data Scientist - Bangalore, company_ref: null, location: "",
+        url: "https://acmeanalytics.example/jobs/m-911"}
+
+  - name: "B5: careers-page link job with the city in brackets"
+    label: different
+    a: {id: "912", title: Data Analyst, location: Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-912, title: Data Analyst (Hyderabad), location: "",
+        url: "https://careers.acmeanalytics.example/jobs/912"}
+
+  - name: "B5: stored job has the city only in its title"
+    label: different
+    a: {kind: careers_page, key: careers.acmeanalytics.example, id: c-913, title: Data Engineer - Bangalore,
+        location: "", url: "https://careers.acmeanalytics.example/jobs/913"}
+    b: {id: "913", title: Data Engineer, location: Pune}
+
+  - name: "B5: city only in the title, same city as the stored job"
+    label: same
+    a: {id: "914", title: Data Scientist, location: Pune}
+    b: {kind: manual, key: manual, id: m-914, title: Data Scientist - Pune, company_ref: null, location: "",
+        url: "https://acmeanalytics.example/jobs/m-914"}
+
+  - name: "B6 P30: shared careers link, manual general title"
+    label: different
+    a: {kind: careers_page, key: acme.example, id: "https://acme.example/careers", title: "Data Scientist, Computer Vision",
+        url: "https://acme.example/careers"}
+    b: {kind: manual, key: manual, id: m-930, title: Data Scientist, company_ref: null, url: "https://acme.example/careers"}
+
+  - name: "B6 P31: shared careers link, manual specific title in another city"
+    label: different
+    a: {kind: careers_page, key: acme.example, id: "https://acme.example/careers", title: Data Engineer,
+        url: "https://acme.example/careers"}
+    b: {kind: manual, key: manual, id: m-931, title: "Data Engineer, Streaming Platform", company_ref: null,
+        location: Bangalore, url: "https://acme.example/careers"}
+
+  - name: "B6 P31b: shared careers link, manual specific title in the same city"
+    label: different
+    a: {kind: careers_page, key: acme.example, id: "https://acme.example/careers", title: Data Engineer,
+        url: "https://acme.example/careers"}
+    b: {kind: manual, key: manual, id: m-932, title: "Data Engineer, Streaming Platform", company_ref: null,
+        url: "https://acme.example/careers"}
+
+  - name: "B6 P35: lever apply link is the careers page of a general title"
+    label: different
+    a: {kind: careers_page, key: acme.example, id: "https://acme.example/careers", title: Data Engineer,
+        url: "https://acme.example/careers"}
+    b: {kind: lever, key: acme, id: 35ab, title: "Data Engineer, Streaming Platform", location: Hyderabad,
+        apply_url: "https://acme.example/careers"}
+
+  - name: "B6: shared link, same title, cities that cannot match"
+    label: different
+    a: {id: "933", title: Data Scientist, url: "https://acmeanalytics.example/jobs/933"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-933, title: Data Scientist, location: Mumbai,
+        url: "https://careers.acmeanalytics.example/jobs/933", apply_url: "https://acmeanalytics.example/jobs/933/"}
+
+  - name: "B6: shared link, page title around the same job title"
+    label: same
+    a: {id: "934", title: Data Scientist, url: "https://acmeanalytics.example/jobs/934"}
+    b: {kind: manual, key: manual, id: m-934, title: "Data Scientist | Careers at Acme Analytics", company_ref: null,
+        url: "https://acmeanalytics.example/jobs/934"}
+
+  - name: "B7: two companies on one careers host reuse a source id"
+    label: different
+    a: {kind: careers_page, key: jobs.sharedhost.example, id: "1", title: Data Scientist, company: Orchid Data,
+        company_ref: orchid, url: "https://jobs.sharedhost.example/orchid/1"}
+    b: {kind: careers_page, key: jobs.sharedhost.example, id: "1", title: Data Scientist, company: Banyan AI,
+        company_ref: banyan, url: "https://jobs.sharedhost.example/banyan/1"}
+
+  - name: "B7: one company's source id seen again under a longer name"
+    label: same
+    a: {kind: careers_page, key: jobs.sharedhost.example, id: "2", title: Data Analyst, company: Orchid Data,
+        company_ref: orchid}
+    b: {kind: careers_page, key: jobs.sharedhost.example, id: "2", title: Data Analyst, company: Orchid Data Systems,
+        company_ref: orchid}
+
+  # ---------------------------------------------------------------- QC2 round-2 variants and round-3 own variants
+  # B4: the general level-mark rule (ADR-013 point 2, changed 2026-12-20). b from another source kind.
+  - name: "B4 r2: B Grade and C Grade"
+    label: different
+    a: {id: "1001", title: Data Scientist (B Grade)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1001, title: Data Scientist (C Grade),
+        url: "https://careers.acmeanalytics.example/jobs/1001"}
+
+  - name: "B4 r2: Grade 10A and Grade 10B"
+    label: different
+    a: {id: "1002", title: Data Scientist Grade 10A}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1002, title: Data Scientist Grade 10B,
+        url: "https://careers.acmeanalytics.example/jobs/1002"}
+
+  - name: "B4 r2: L4A and L4B"
+    label: different
+    a: {id: "1003", title: Data Scientist L4A}
+    b: {kind: manual, key: manual, id: m-1003, title: Data Scientist L4B, company_ref: null,
+        url: "https://acmeanalytics.example/jobs/l4b"}
+
+  - name: "B4 r2: SWE2 and SWE3"
+    label: different
+    a: {id: "1004", title: Software Engineer SWE2 Data}
+    b: {kind: lever, key: acme, id: swe3, title: Software Engineer SWE3 Data}
+
+  - name: "B4 r2: MTS2 and MTS3"
+    label: different
+    a: {id: "1005", title: Data Engineer MTS2}
+    b: {kind: ashby, key: acme, id: mts3, title: Data Engineer MTS3}
+
+  - name: "B4 r2: T4 and T5"
+    label: different
+    a: {id: "1006", title: Data Engineer T4}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1006, title: Data Engineer T5,
+        url: "https://careers.acmeanalytics.example/jobs/1006"}
+
+  - name: "B4 r3: Data Scientist and Data Scientist 2"
+    label: different
+    a: {id: "1007", title: Data Scientist}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1007, title: Data Scientist 2,
+        url: "https://careers.acmeanalytics.example/jobs/1007"}
+
+  - name: "B4 r3: Analyst I and Analyst II"
+    label: different
+    a: {id: "1008", title: Data Analyst I}
+    b: {kind: lever, key: acme, id: an2, title: Data Analyst II}
+
+  - name: "B4 r3: Engineer 3 and Engineer III-A"
+    label: different
+    a: {id: "1009", title: Data Engineer 3}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1009, title: Data Engineer III-A,
+        url: "https://careers.acmeanalytics.example/jobs/1009"}
+
+  - name: "B4 r3: Grade B and Grade C behind one shared link"
+    label: different
+    a: {id: "1010", title: Data Scientist Grade B, url: "https://acmeanalytics.example/jobs/1010"}
+    b: {kind: manual, key: manual, id: m-1010, title: Data Scientist Grade C, company_ref: null,
+        url: "https://acmeanalytics.example/jobs/1010"}
+
+  - name: "B4 r3: Band 7A and Band 7B"
+    label: different
+    a: {id: "1011", title: "Data Scientist, Band 7A"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1011, title: "Data Scientist, Band 7B",
+        url: "https://careers.acmeanalytics.example/jobs/1011"}
+
+  - name: "B4 r3: bare level 10A and 10B (not requisition codes)"
+    label: different
+    a: {id: "1012", title: Data Scientist - 10A}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1012, title: Data Scientist - 10B,
+        url: "https://careers.acmeanalytics.example/jobs/1012"}
+
+  - name: "B4 r3: level in brackets is not a code"
+    label: different
+    a: {id: "1013", title: "Data Scientist [L4]"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1013, title: "Data Scientist [L5]",
+        url: "https://careers.acmeanalytics.example/jobs/1013"}
+
+  - name: "B4 r3: Level Two and Level Three"
+    label: different
+    a: {id: "1014", title: Senior Data Platform Engineer Level Two}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1014, title: Senior Data Platform Engineer Level Three,
+        url: "https://careers.acmeanalytics.example/jobs/1014"}
+
+  - name: "B4 r3: Senior and Senior II"
+    label: different
+    a: {id: "1015", title: Senior Data Scientist}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1015, title: Sr. Data Scientist II,
+        url: "https://careers.acmeanalytics.example/jobs/1015"}
+
+  - name: "B4-a: L.4 and L4"
+    label: same
+    a: {id: "1016", title: Data Scientist L.4}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1016, title: Data Scientist L4,
+        url: "https://careers.acmeanalytics.example/jobs/1016"}
+
+  - name: "B4-a: L/4 and L 4"
+    label: same
+    a: {id: "1017", title: Data Scientist L/4}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1017, title: Data Scientist L 4,
+        url: "https://careers.acmeanalytics.example/jobs/1017"}
+
+  - name: "B4-a: SDE II and SDE2"
+    label: same
+    a: {id: "1018", title: Data Platform SDE II}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1018, title: Data Platform SDE2,
+        url: "https://careers.acmeanalytics.example/jobs/1018"}
+
+  - name: "B4 r3: B Grade and Grade B"
+    label: same
+    a: {id: "1019", title: Data Scientist (B Grade)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1019, title: "Data Scientist, Grade B",
+        url: "https://careers.acmeanalytics.example/jobs/1019"}
+
+  - name: "B4 r3: Level III and Level 3"
+    label: same
+    a: {id: "1020", title: Data Engineer Level III}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1020, title: Data Engineer (Level 3),
+        url: "https://careers.acmeanalytics.example/jobs/1020"}
+
+  - name: "B4 r3: a requisition code next to a level"
+    label: same
+    a: {id: "1021", title: Data Scientist L4 (R-12345)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1021, title: Data Scientist L4,
+        url: "https://careers.acmeanalytics.example/jobs/1021"}
+
+  # B5: every known city anywhere in the title is a place (long titles score at least 92).
+  - name: "B5 r2: city at the start with a bar"
+    label: different
+    a: {id: "1101", title: Principal Data Platform Engineer, location: "Bangalore, Karnataka, India"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1101, title: "Pune | Principal Data Platform Engineer",
+        location: "", url: "https://careers.acmeanalytics.example/jobs/1101"}
+
+  - name: "B5 r2: city at the start with a dash"
+    label: different
+    a: {id: "1102", title: Principal Data Platform Engineer, location: Bangalore}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1102, title: Pune - Principal Data Platform Engineer,
+        location: "", url: "https://careers.acmeanalytics.example/jobs/1102"}
+
+  - name: "B5 r2: city at the start with a colon"
+    label: different
+    a: {id: "1103", title: Principal Data Platform Engineer, location: Bangalore}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1103, title: "Pune: Principal Data Platform Engineer",
+        location: "", url: "https://careers.acmeanalytics.example/jobs/1103"}
+
+  - name: "B5 r2: city in brackets at the start"
+    label: different
+    a: {id: "1104", title: Principal Data Platform Engineer, location: Bangalore}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1104, title: (Pune) Principal Data Platform Engineer,
+        location: "", url: "https://careers.acmeanalytics.example/jobs/1104"}
+
+  - name: "B5 r2: city after @"
+    label: different
+    a: {id: "1105", title: Principal Data Platform Engineer, location: Bangalore}
+    b: {kind: manual, key: manual, id: m-1105, title: Principal Data Platform Engineer @ Pune, company_ref: null,
+        location: "", url: "https://acmeanalytics.example/jobs/m-1105"}
+
+  - name: "B5 r2: city before a JR code"
+    label: different
+    a: {id: "1106", title: Principal Data Platform Engineer, location: Bangalore}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1106, title: Principal Data Platform Engineer - Pune - JR12345,
+        location: "", url: "https://careers.acmeanalytics.example/jobs/1106"}
+
+  - name: "B5 r2: city before a REQ code"
+    label: different
+    a: {id: "1107", title: Principal Data Platform Engineer, location: Bangalore}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1107, title: "Principal Data Platform Engineer - Pune | REQ-20391",
+        location: "", url: "https://careers.acmeanalytics.example/jobs/1107"}
+
+  - name: "B5 r3: city with no separator, same shared link"
+    label: different
+    a: {id: "1108", title: Principal Data Platform Engineer, location: Bangalore, url: "https://acmeanalytics.example/jobs/1108"}
+    b: {kind: manual, key: manual, id: m-1108, title: Principal Data Platform Engineer Pune, company_ref: null, location: "",
+        url: "https://acmeanalytics.example/jobs/1108"}
+
+  - name: "B5 r3: title city added to a location city"
+    label: different
+    a: {id: "1109", title: Data Scientist, location: Hyderabad}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1109, title: Data Scientist - Pune, location: Bangalore,
+        url: "https://careers.acmeanalytics.example/jobs/1109"}
+
+  - name: "B5 r3: a stored title city never meets a job abroad"
+    label: different
+    a: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1110, title: Data Scientist - Pune, location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1110"}
+    b: {kind: manual, key: manual, id: m-1110, title: Data Scientist, company_ref: null, location: "London, UK",
+        url: "https://acmeanalytics.example/jobs/m-1110"}
+
+  - name: "B5 r3: GIFT City in the title and Ahmedabad"
+    label: different
+    a: {id: "1111", title: Data Analyst, location: Ahmedabad}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1111, title: Data Analyst - GIFT City, location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1111"}
+
+  - name: "B5 r3: city at the start, same city"
+    label: same
+    a: {id: "1112", title: Data Scientist, location: Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1112, title: "Pune | Data Scientist", location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1112"}
+
+  - name: "B5 r3: in <city>, same city"
+    label: same
+    a: {id: "1113", title: Data Engineer, location: "Pune, India"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1113, title: Data Engineer in Pune, location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1113"}
+
+  - name: "B5 r3: a city list in the title overlaps"
+    label: same
+    a: {id: "1114", title: Data Analyst, location: Hyderabad}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1114, title: Data Analyst (Pune or Hyderabad), location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1114"}
+
+  - name: "B5 r3: an alias in the title"
+    label: same
+    a: {id: "1115", title: ML Engineer, location: Mumbai}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1115, title: ML Engineer - Navi Mumbai, location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1115"}
+
+  - name: "B5 r3: a level and a city in the title"
+    label: same
+    a: {id: "1116", title: Data Scientist L4, location: Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1116, title: Data Scientist L-4 - Pune - JR12345, location: "",
+        url: "https://careers.acmeanalytics.example/jobs/1116"}
+
+  - name: "B5 r3: a title city and a location city, one of them shared"
+    label: same
+    a: {id: "1117", title: Data Scientist, location: Pune}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1117, title: Data Scientist - Pune, location: Bangalore,
+        url: "https://careers.acmeanalytics.example/jobs/1117"}
+
+  # ---------------------------------------------------------------- QC3 round-3 variants (round 4 fix)
+  # B4: "Level marks inside codes" (ADR-013 point 2, added 2026-12-21). b from another source kind.
+  - name: "B4 r4: a level after the code in one bracket (R-12345-Senior and R-12346-Lead)"
+    label: different
+    a: {id: "1201", title: Data Scientist (R-12345-Senior)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1201, title: Data Scientist (R-12346-Lead),
+        url: "https://careers.acmeanalytics.example/jobs/1201"}
+
+  - name: "B4 r4: a year and a level code in one bracket (2025-IC4 and 2025-IC5)"
+    label: different
+    a: {id: "1202", title: Data Scientist (2025-IC4)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1202, title: Data Scientist (2025-IC5),
+        url: "https://careers.acmeanalytics.example/jobs/1202"}
+
+  - name: "B4 r4: a level glued after a REQ code (SDE2 and SDE3)"
+    label: different
+    a: {id: "1203", title: "Data Scientist [REQ12345-SDE2]"}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1203, title: "Data Scientist [REQ12345-SDE3]",
+        url: "https://careers.acmeanalytics.example/jobs/1203"}
+
+  - name: "B4 r4: a word with a digit is one whole mark (L4AB and L4AC)"
+    label: different
+    a: {id: "1204", title: Data Scientist L4AB}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1204, title: Data Scientist L4AC,
+        url: "https://careers.acmeanalytics.example/jobs/1204"}
+
+  - name: "B4 r4: a year in brackets is not a code (2026 and 2027)"
+    label: different
+    a: {id: "1205", title: Data Science Intern (2026)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1205, title: Data Science Intern (2027),
+        url: "https://careers.acmeanalytics.example/jobs/1205"}
+
+  - name: "B4 r4: a batch year (Batch 2025 and Batch 2026)"
+    label: different
+    a: {id: "1206", title: Graduate Trainee - Analytics (Batch 2025)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1206, title: Graduate Trainee - Analytics (Batch 2026),
+        url: "https://careers.acmeanalytics.example/jobs/1206"}
+
+  - name: "B4 r4: Assistant Manager and Manager"
+    label: different
+    a: {id: "1207", title: Assistant Manager - Data Science and Machine Learning Platform Analytics}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1207, title: Manager - Data Science and Machine Learning Platform Analytics,
+        url: "https://careers.acmeanalytics.example/jobs/1207"}
+
+  - name: "B4 r4: Deputy Manager and Manager"
+    label: different
+    a: {id: "1208", title: Deputy Manager - Data Science and Machine Learning Platform Analytics}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1208, title: Manager - Data Science and Machine Learning Platform Analytics,
+        url: "https://careers.acmeanalytics.example/jobs/1208"}
+
+  - name: "B4 r4: a level word after the code in brackets is still the same level"
+    label: same
+    a: {id: "1209", title: Senior Data Scientist (R-12345)}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1209, title: Data Scientist (R-12345-Senior),
+        url: "https://careers.acmeanalytics.example/jobs/1209"}
+
+  - name: "B4 r4: a code with a hyphen part (REQ-12345-01) is still a code"
+    label: same
+    a: {id: "1210", title: Data Engineer}
+    b: {kind: careers_page, key: careers.acmeanalytics.example, id: c-1210, title: Data Engineer - REQ-12345-01,
+        url: "https://careers.acmeanalytics.example/jobs/1210"}

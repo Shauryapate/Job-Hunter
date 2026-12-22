@@ -35,15 +35,21 @@ RULES = (
     Rule(
         3,
         "No scraping of login or forbidden sites",
-        ("hard_rules/test_no_browser_automation.py",),
-        ((1, "crawling denylist refuses LinkedIn, Naukri and Indeed"),),
+        (
+            "hard_rules/test_no_browser_automation.py",
+            "hard_rules/test_no_scraping.py",
+            "sources/test_denylist.py",
+        ),
     ),
     Rule(4, "No automatic form filling", ("hard_rules/test_no_browser_automation.py",)),
     Rule(
         5,
         "Polite crawling",
-        (),
-        ((1, "robots.txt, user agent, 2 second gap per domain, cache and backoff"),),
+        (
+            "hard_rules/test_polite_crawling.py",
+            "sources/test_robots.py",
+            "sources/test_http.py",
+        ),
     ),
     Rule(
         6,
@@ -112,3 +118,11 @@ def test_hard_rule_file_names_the_rule_it_covers(number: int, relative: str) -> 
 @pytest.mark.parametrize(("number", "what"), PENDING)
 def test_pending_rule_coverage(number: int, what: str) -> None:
     raise AssertionError(f"rule {number}: {what} is not tested yet")
+
+
+@pytest.mark.parametrize("number", [3, 5])
+def test_phase_1_rules_have_no_pending_marker(number: int) -> None:
+    """Phase 1 covers rules 3 (denylist) and 5 (polite crawling) in full."""
+    rule = next(rule for rule in RULES if rule.number == number)
+    assert all(phase != 1 for phase, _ in rule.pending)
+    assert any(path.startswith("hard_rules/") for path in rule.covered_by)

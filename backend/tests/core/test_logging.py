@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import sys
 from collections.abc import Iterator
 from contextlib import redirect_stdout
 
@@ -93,3 +94,85 @@ def test_setup_logging_emits_json_lines_without_pii(clean_root: None) -> None:
     second = json.loads(lines[1])
     assert "90000" not in second["exception"]
     assert "[phone]" in second["exception"]
+
+
+_OWN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "httpx", "httpcore")
+
+
+@pytest.fixture
+def clean_loggers(clean_root: None) -> Iterator[None]:
+    """Restore uvicorn's and httpx's loggers after a test that runs setup_logging."""
+    saved = {
+        name: (list(lg.handlers), lg.level, lg.propagate)
+        for name in _OWN_LOGGERS
+        for lg in [logging.getLogger(name)]
+    }
+    yield
+    for name, (handlers, level, propagate) in saved.items():
+        lg = logging.getLogger(name)
+        lg.handlers[:] = handlers
+        lg.setLevel(level)
+        lg.propagate = propagate
+
+
+def _uvicorn_style_handler() -> logging.Handler:
+    """What uvicorn's own log config installs before the app factory runs: plain text."""
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    return handler
+
+
+def test_uvicorn_error_masks_an_email_in_an_exception(clean_loggers: None) -> None:
+    for name in ("uvicorn", "uvicorn.access"):
+        logging.getLogger(name).addHandler(_uvicorn_style_handler())
+        logging.getLogger(name).propagate = False
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        setup_logging("INFO")
+        try:
+            raise RuntimeError("lookup failed for asha.mehta@example.com")
+        except RuntimeError:
+            logging.getLogger("uvicorn.error").exception("Exception in ASGI application")
+    lines = buffer.getvalue().strip().splitlines()
+    assert len(lines) == 1, lines
+    record = json.loads(lines[0])
+    assert record["logger"] == "uvicorn.error"
+    assert "asha.mehta" not in buffer.getvalue()
+    assert "[email]" in record["exception"]
+
+
+def test_uvicorn_access_lines_are_json_and_masked(clean_loggers: None) -> None:
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        setup_logging("INFO")
+        setup_logging("INFO")  # no duplicate handlers
+        logging.getLogger("uvicorn.access").info(
+            '%s - "%s %s HTTP/%s" %d',
+            "127.0.0.1:5000",
+            "GET",
+            "/api?m=asha@example.com",
+            "1.1",
+            200,
+        )
+        logging.getLogger("uvicorn").info("started with +91 90000 00000")
+    lines = [json.loads(line) for line in buffer.getvalue().strip().splitlines()]
+    assert [line["logger"] for line in lines] == ["uvicorn.access", "uvicorn"]
+    assert lines[0]["message"] == '127.0.0.1:5000 - "GET /api?m=[email] HTTP/1.1" 200'
+    assert lines[1]["message"] == "started with [phone]"
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        lg = logging.getLogger(name)
+        assert lg.propagate is False
+        assert [getattr(h, "_jobhunter", False) for h in lg.handlers] == [True]
+
+
+@pytest.mark.parametrize("level", ["DEBUG", "INFO", "WARNING"])
+def test_httpx_and_httpcore_stay_at_warning(clean_loggers: None, level: str) -> None:
+    buffer = io.StringIO()
+    with redirect_stdout(buffer):
+        setup_logging(level)
+        logging.getLogger("httpcore.http11").debug("send_request_headers Authorization: Bearer k")
+        logging.getLogger("httpx").info("HTTP Request: POST https://api.example.test")
+    assert logging.getLogger().level == getattr(logging, level)
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
+    assert buffer.getvalue() == ""

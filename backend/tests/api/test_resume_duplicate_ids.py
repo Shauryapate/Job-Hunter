@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from jobhunter.config import Settings
 from jobhunter.resume import service
 from jobhunter.resume.schema import Bullet, FactsBank
+from tests.api.app_client import put_facts
 
 INVENTED = "Led a team of 40 engineers across 3 countries."
 
@@ -34,12 +35,11 @@ def test_put_with_duplicate_fact_id_is_422_naming_only_the_id(
     facts = json.loads(json.dumps(before["facts"]))
     bullets = facts["experience"][0]["bullets"]
     bullets.insert(0, {**bullets[0], "text": INVENTED, "numbers": [], "terms": []})
-    response = client.put("/api/resume/facts", json={"facts": facts})
+    response = put_facts(client, facts)
     assert response.status_code == 422
     detail = response.json()["detail"]
-    assert [(d["type"], d["msg"]) for d in detail] == [
-        ("duplicate_fact_id", f"duplicate fact id: {bullets[0]['id']}")
-    ]
+    assert [d["msg"] for d in detail] == [f"duplicate fact id: {bullets[0]['id']}"]
+    assert all(set(d) == {"loc", "msg"} for d in detail)
     assert INVENTED not in response.text
     assert not [text for text in _fact_texts(before["facts"]) if text in response.text]
     assert client.get("/api/resume").json()["facts"] == before["facts"]

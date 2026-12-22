@@ -13,13 +13,17 @@ from jobhunter.db.session import create_db_engine, ensure_default_user, get_db, 
 NO_USER_ID = {"users", "llm_cache"}
 
 
-def test_phase0_tables_exist(engine: Engine) -> None:
+def test_all_tables_exist(engine: Engine) -> None:
     assert set(inspect(engine).get_table_names()) == {
         "users",
         "resumes",
         "llm_cache",
         "llm_calls",
         "app_settings",
+        "companies",
+        "jobs",
+        "job_sources",
+        "pipeline_runs",
     }
 
 

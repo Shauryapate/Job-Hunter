@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from jobhunter.config import Settings
@@ -13,13 +12,14 @@ from jobhunter.db.models.user import User
 from jobhunter.db.session import SessionLocal, create_db_engine, get_engine
 from jobhunter.logging_setup import RedactingFilter
 from jobhunter.main import create_app
+from tests.api.app_client import app_client
 
 
 def test_startup_creates_the_default_user(settings: Settings) -> None:
     engine = get_engine()
     Base.metadata.create_all(engine)
     app = create_app()
-    with TestClient(app) as running:
+    with app_client(app) as running:
         assert running.get("/api/health").json()["db"] == "ok"
     with SessionLocal(bind=engine) as session:
         users = session.scalars(select(User)).all()
@@ -29,7 +29,7 @@ def test_startup_creates_the_default_user(settings: Settings) -> None:
 def test_startup_without_tables_does_not_crash(settings: Settings) -> None:
     """No migration yet: the app still starts and health still answers."""
     app = create_app()
-    with TestClient(app) as running:
+    with app_client(app) as running:
         assert running.get("/api/health").status_code == 200
 
 

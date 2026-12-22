@@ -2,12 +2,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { jsonResponse, makeFacts, makeResume, makeStatus } from "../test/fixtures";
 import {
   ApiError,
+  addCompany,
+  addManualJob,
+  buildQuery,
   confirmResume,
   getHealth,
+  getJob,
+  getMeta,
   getResume,
+  getRun,
   getStatus,
+  listCompanies,
+  listJobs,
+  listRuns,
   parseResume,
+  patchCompany,
   saveResumeFacts,
+  startRun,
 } from "./client";
 
 function mockFetch(res: Response | Error) {
@@ -52,12 +63,12 @@ describe("api client", () => {
 
   it("maps validation error lists to a readable message", async () => {
     mockFetch(jsonResponse({ detail: [{ msg: "field required" }, { msg: "bad type" }] }, 422));
-    await expect(saveResumeFacts(makeFacts())).rejects.toThrow("field required; bad type");
+    await expect(saveResumeFacts(makeFacts(), "t1")).rejects.toThrow("field required; bad type");
   });
 
   it("uses a friendly message for a 500 with no JSON body", async () => {
     mockFetch(new Response("boom", { status: 500 }));
-    const err = await confirmResume().catch((e: unknown) => e);
+    const err = await confirmResume("t1").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).message).toMatch(/backend is running/);
   });
@@ -82,12 +93,86 @@ describe("api client", () => {
     expect((second[1].body as FormData).get("file")).toBeInstanceOf(File);
   });
 
-  it("saveResumeFacts PUTs { facts }", async () => {
+  it("saveResumeFacts PUTs facts and expected_updated_at", async () => {
     const fn = mockFetch(jsonResponse(makeResume()));
-    await saveResumeFacts(makeFacts());
+    await saveResumeFacts(makeFacts(), "t1");
     const call = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect(call[0]).toBe("/api/resume/facts");
     expect(call[1].method).toBe("PUT");
-    expect(Object.keys(JSON.parse(call[1].body as string))).toEqual(["facts"]);
+    expect(Object.keys(JSON.parse(call[1].body as string))).toEqual(["facts", "expected_updated_at"]);
+    expect(JSON.parse(call[1].body as string).expected_updated_at).toBe("t1");
+  });
+
+  it("confirmResume POSTs expected_updated_at", async () => {
+    const fn = mockFetch(jsonResponse(makeResume()));
+    await confirmResume("2026-01-01T10:00:00Z");
+    const call = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[0]).toBe("/api/resume/confirm");
+    expect(JSON.parse(call[1].body as string)).toEqual({ expected_updated_at: "2026-01-01T10:00:00Z" });
+  });
+
+  it("sends X-JobHunter: 1 on every call", async () => {
+    const fn = mockFetch(jsonResponse({}));
+    const calls: (() => Promise<unknown>)[] = [
+      () => getHealth(),
+      () => getStatus(),
+      () => getResume(),
+      () => parseResume(),
+      () => parseResume(new File(["x"], "cv.pdf")),
+      () => saveResumeFacts(makeFacts(), "t"),
+      () => confirmResume("t"),
+      () => listJobs(),
+      () => getJob(1),
+      () => addManualJob({ url: "https://example.com/j" }),
+      () => listCompanies(),
+      () => addCompany({ name: "Acme" }),
+      () => patchCompany(1, { watch: "paused" }),
+      () => listRuns(),
+      () => getRun(1),
+      () => startRun(),
+      () => getMeta(),
+    ];
+    for (const call of calls) await call();
+    expect(fn).toHaveBeenCalledTimes(calls.length);
+    for (const c of fn.mock.calls as unknown as [string, RequestInit][]) {
+      expect(new Headers(c[1].headers).get("X-JobHunter")).toBe("1");
+    }
+  });
+
+  it("keeps the JSON content type next to the app header", async () => {
+    const fn = mockFetch(jsonResponse({}));
+    await startRun({ dry_run: true });
+    const call = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new Headers(call[1].headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("buildQuery keeps only filled values", () => {
+    expect(buildQuery({ q: "data", status: "all", city: "", page: 2, source: undefined })).toBe("?q=data&status=all&page=2");
+    expect(buildQuery({})).toBe("");
+  });
+
+  it("listJobs puts the filters in the query string", async () => {
+    const fn = mockFetch(jsonResponse({ items: [], total: 0, page: 1, page_size: 25 }));
+    await listJobs({ q: "ml", workplace: "remote", company_id: 3 });
+    expect((fn.mock.calls[0] as unknown as [string])[0]).toBe("/api/jobs?q=ml&workplace=remote&company_id=3");
+  });
+
+  it("startRun POSTs the body and getRun reads one run", async () => {
+    const fn = mockFetch(jsonResponse({}));
+    await startRun({ only: ["acme"] });
+    await getRun(5);
+    const first = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(first[0]).toBe("/api/runs");
+    expect(first[1].method).toBe("POST");
+    expect(JSON.parse(first[1].body as string)).toEqual({ only: ["acme"] });
+    expect((fn.mock.calls[1] as unknown as [string])[0]).toBe("/api/runs/5");
+  });
+
+  it("patchCompany PATCHes the company", async () => {
+    const fn = mockFetch(jsonResponse({}));
+    await patchCompany(4, { watch: "removed" });
+    const call = fn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[0]).toBe("/api/companies/4");
+    expect(call[1].method).toBe("PATCH");
   });
 });

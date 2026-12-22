@@ -95,3 +95,196 @@ export interface StatusOut {
   resume: { exists: boolean; confirmed: boolean };
   version: string;
 }
+
+// Phase 1 shapes: docs/ARCHITECTURE.md section 12.5.
+
+export type JobStatus = "open" | "closed";
+export type Workplace = "remote" | "hybrid" | "onsite" | "unknown";
+export type Country = "IN" | "other" | "unknown";
+
+export interface SourceOut {
+  kind: string;
+  source_key: string;
+  url: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  closed_at: string | null;
+}
+
+export interface JobOut {
+  id: number;
+  title: string;
+  company_name: string;
+  company_id: number | null;
+  role_family: string | null;
+  location_raw: string;
+  cities: string[];
+  country: Country;
+  workplace: Workplace;
+  location_tier: 1 | 2 | 3 | null;
+  url: string;
+  apply_url: string | null;
+  posted_at: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  status: JobStatus;
+  closed_at: string | null;
+  source_kinds: string[];
+}
+
+export interface JobDetailOut extends JobOut {
+  description_text: string;
+  sources: SourceOut[];
+}
+
+export interface JobPage {
+  items: JobOut[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ManualJobLink {
+  url: string;
+}
+
+export interface ManualJobText {
+  title: string;
+  company: string;
+  text: string;
+  location?: string;
+  url?: string;
+}
+
+export type ManualJobIn = ManualJobLink | ManualJobText;
+
+export interface ManualJobOut extends JobDetailOut {
+  merged: boolean;
+}
+
+export interface JobQuery {
+  q?: string;
+  status?: JobStatus | "all";
+  source?: string;
+  city?: string;
+  workplace?: Workplace;
+  family?: string;
+  company_id?: number;
+  page?: number;
+  page_size?: number;
+}
+
+export type Watch = "active" | "paused" | "removed";
+export type CheckStatus = "unverified" | "verified" | "needs_manual_check" | "failed";
+
+export interface CompanyOut {
+  id: number;
+  name: string;
+  slug: string;
+  careers_url: string | null;
+  ats: string | null;
+  ats_token: string | null;
+  ats_region: string;
+  category: string | null;
+  cities: string[];
+  origin: "seed" | "owner";
+  watch: Watch;
+  check_status: CheckStatus;
+  last_checked_at: string | null;
+  last_error_kind: string | null;
+  detected_system: string | null;
+  open_jobs: number;
+}
+
+export interface CompanyIn {
+  name: string;
+  careers_url?: string;
+  ats?: string;
+  ats_token?: string;
+  ats_region?: string;
+  category?: string;
+  cities?: string[];
+}
+
+export type CompanyPatch = Partial<CompanyIn> & { watch?: Watch };
+
+export interface CompanyQuery {
+  watch?: Watch;
+  check_status?: CheckStatus;
+  q?: string;
+}
+
+export interface RunCounts {
+  companies: number;
+  companies_ok: number;
+  /** A person must look at these (jobs on Workday, page needs JavaScript, ...). Optional: the
+   * API always sends it, older test data may not have it. */
+  companies_needs_check?: number;
+  companies_failed: number;
+  fetched: number;
+  kept: number;
+  skipped_role: number;
+  skipped_location: number;
+  skipped_invalid: number;
+  skipped_expired: number;
+  new: number;
+  updated: number;
+  unchanged: number;
+  merged: number;
+  reopened: number;
+  closed: number;
+}
+
+export type RunStatus = "running" | "ok" | "partial" | "failed" | "abandoned";
+
+export interface RunOut {
+  id: number;
+  trigger: "schedule" | "manual" | "cli";
+  dry_run: boolean;
+  status: RunStatus;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  only: string[] | null;
+  totals: RunCounts;
+  llm_calls: number;
+  cost_inr: number;
+}
+
+export interface RunCompanyLine {
+  slug: string;
+  kind: string | null;
+  status: "ok" | "needs_check" | "failed" | "skipped";
+  fetched: number;
+  kept: number;
+  new: number;
+  closed: number;
+  error_kind: string | null;
+  /** The hiring system found on the way (workday, greenhouse, ...). */
+  detected?: string | null;
+  /** Where it was found, for the owner to open. */
+  link?: string | null;
+}
+
+export interface RunError {
+  slug: string | null;
+  kind: string;
+}
+
+export interface RunDetailOut extends RunOut {
+  by_source: Record<string, RunCounts>;
+  companies: RunCompanyLine[];
+  errors: RunError[];
+}
+
+export interface RunStartIn {
+  dry_run?: boolean;
+  only?: string[];
+}
+
+export interface MetaOut {
+  families: { key: string; label: string }[];
+  cities: string[];
+  source_kinds: string[];
+  categories: string[];
+}

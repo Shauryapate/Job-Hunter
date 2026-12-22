@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Index, String, Text, text
+from sqlalchemy import JSON, Boolean, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from jobhunter.db.base import Base, TimestampMixin, UserOwnedMixin
+from jobhunter.db.base import Base, TimestampMixin, UserOwnedMixin, UTCDateTime
 
 ONE_MASTER_INDEX = "uq_resumes_one_master_per_user"
 
@@ -38,5 +38,5 @@ class Resume(UserOwnedMixin, TimestampMixin, Base):
     facts: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     parse_warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="parsed")
-    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     is_master: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

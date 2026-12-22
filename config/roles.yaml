@@ -1,0 +1,169 @@
+# Which job titles JobHunter stores (Phase 1 intake filter, ADR-013).
+# Read by jobhunter/pipeline/config.py (RolesConfig) and used by jobhunter/pipeline/intake.py.
+#
+# How a title is matched:
+# - The title is normalised first: lower case, "&" becomes "and", punctuation becomes spaces,
+#   requisition codes are dropped. So "AI/ML Engineer" is "ai ml engineer".
+# - A phrase matches as whole words: "llm" matches "LLM Engineer" but not "LLMOps".
+# - A word or phrase in exclude_titles anywhere in the title: the job is not stored.
+# - A family matches when one of its include phrases is in the title and none of its exclude
+#   phrases is. When several families match, the longest matching phrase (in words) wins, and
+#   a tie goes to the family listed first. genai_engineer is listed before ml_engineer on
+#   purpose: "Generative AI Engineer" is genai_engineer, not ml_engineer through "ai engineer".
+# - Experience, freshness and scoring are Phase 2. This filter only keeps the right kind of job.
+# Add phrases here when the run log shows good jobs skipped as skip_role.
+
+families:
+  data_scientist:
+    label: Data Scientist
+    include:
+      - data scientist
+      - data scientists
+      - data science
+      - decision scientist
+      - decision science
+      - applied scientist
+      - ai scientist
+      - ml scientist
+      - machine learning scientist
+      - research scientist machine learning
+      - statistician
+      - statistical modeler
+      - quantitative researcher
+      - data mining
+
+  genai_engineer:
+    label: GenAI/LLM Engineer
+    include:
+      - genai
+      - gen ai
+      - generative ai
+      - generative artificial intelligence
+      - llm
+      - llms
+      - llmops
+      - large language model
+      - large language models
+      - prompt engineer
+      - prompt engineering
+      - rag engineer
+      - ai agent
+      - ai agents
+      - agentic ai
+      - agentic
+      - conversational ai
+
+  ml_engineer:
+    label: AI/ML Engineer
+    include:
+      - machine learning
+      - ml engineer
+      - ml engineering
+      - ml developer
+      - ml ops
+      - mlops
+      - ml platform
+      - ml infrastructure
+      - ai engineer
+      - ai engineering
+      - ai developer
+      - ai ml
+      - aiml
+      - artificial intelligence
+      - deep learning
+      - computer vision
+      - nlp
+      - natural language processing
+      - speech recognition
+      - recommender systems
+      - recommendation systems
+      - ai research
+      - ai researcher
+      - ml researcher
+      - ai specialist
+      - ai solutions engineer
+      - ai product engineer
+
+  data_analyst:
+    label: Data Analyst
+    include:
+      - data analyst
+      - data analysts
+      - data analytics
+      - business analyst
+      - business analysts
+      - product analyst
+      - analytics
+      - business intelligence
+      - bi developer
+      - bi analyst
+      - bi engineer
+      - power bi
+      - tableau developer
+      - reporting analyst
+      - mis analyst
+      - insights analyst
+      - marketing analyst
+      - growth analyst
+      - quantitative analyst
+      - data visualization
+      - data visualisation
+      - decision analyst
+
+  data_engineer:
+    label: Data Engineer
+    include:
+      - data engineer
+      - data engineers
+      - data engineering
+      - analytics engineer
+      - analytics engineering
+      - etl
+      - etl developer
+      - elt
+      - big data
+      - data platform
+      - data pipeline
+      - data pipelines
+      - data warehouse
+      - data warehousing
+      - data architect
+      - data infrastructure
+      - data integration engineer
+      - data ops
+      - dataops
+      - spark developer
+      - databricks engineer
+      - snowflake developer
+
+# A title with any of these words is never stored, whatever family it matches.
+exclude_titles:
+  - director
+  - vice president
+  - vp
+  - svp
+  - avp
+  - evp
+  - head of
+  - chief
+  - principal
+  - distinguished
+  - sales
+  - presales
+  - account executive
+  - account manager
+  - business development
+  - recruiter
+  - recruiting
+  - talent acquisition
+  - instructor
+  - faculty
+  - professor
+  - lecturer
+  - tutor
+  - teaching assistant
+  - trainer
+  - mentor
+  - content writer
+  - technical writer
+  - customer success

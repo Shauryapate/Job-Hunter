@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from reportlab.pdfgen.canvas import Canvas
 
 from jobhunter.config import Settings
+from tests.api.app_client import confirm, put_facts
 
 PDF = "application/pdf"
 
@@ -103,9 +104,9 @@ def test_reparse_replaces_master_and_keeps_old_rows(
 
 def test_save_facts_round_trip_resets_status(client: TestClient, master_pdf: Path) -> None:
     facts = _parse(client)["facts"]
-    assert client.post("/api/resume/confirm").json()["status"] == "confirmed"
+    assert confirm(client).json()["status"] == "confirmed"
     del facts["experience"][0]["bullets"][1]
-    response = client.put("/api/resume/facts", json={"facts": facts})
+    response = put_facts(client, facts)
     assert response.status_code == 200
     saved = response.json()
     assert saved["status"] == "parsed"
@@ -118,7 +119,7 @@ def test_edited_text_not_in_pdf_is_flagged(client: TestClient, master_pdf: Path)
     facts = _parse(client)["facts"]
     bullet = facts["experience"][0]["bullets"][0]
     bullet["text"] = "Invented sentence that is not in the PDF."
-    response = client.put("/api/resume/facts", json={"facts": facts})
+    response = put_facts(client, facts)
     assert response.status_code == 200
     warnings = response.json()["parse_warnings"]
     assert any(bullet["id"] in w for w in warnings)
@@ -131,33 +132,36 @@ def test_ungrounded_flag_clears_after_fix(client: TestClient, master_pdf: Path) 
     bullet = facts["experience"][0]["bullets"][0]
     original = bullet["text"]
     bullet["text"] = "Something else entirely."
-    client.put("/api/resume/facts", json={"facts": facts})
+    put_facts(client, facts)
     bullet["text"] = original
-    warnings = client.put("/api/resume/facts", json={"facts": facts}).json()["parse_warnings"]
+    warnings = put_facts(client, facts).json()["parse_warnings"]
     assert warnings == body["parse_warnings"]
 
 
 def test_invalid_facts_is_422(client: TestClient, master_pdf: Path) -> None:
-    _parse(client)
-    bad = {"facts": {"version": 1, "contact": {"links": "nope"}}}
+    loaded = _parse(client)
+    bad = {
+        "facts": {"version": 1, "contact": {"links": "nope"}},
+        "expected_updated_at": loaded["updated_at"],
+    }
     assert client.put("/api/resume/facts", json=bad).status_code == 422
 
 
 def test_save_facts_without_resume_is_404(client: TestClient) -> None:
     empty = {"version": 1, "contact": {}, "education": [], "experience": [], "projects": []}
     empty["skills"] = []
-    assert client.put("/api/resume/facts", json={"facts": empty}).status_code == 404
+    assert put_facts(client, empty).status_code == 404
 
 
 def test_confirm_without_resume_is_404(client: TestClient) -> None:
-    assert client.post("/api/resume/confirm").status_code == 404
+    assert confirm(client).status_code == 404
 
 
 def test_confirm_writes_json_in_temp_data_dir(
     client: TestClient, master_pdf: Path, settings: Settings
 ) -> None:
     body = _parse(client)
-    response = client.post("/api/resume/confirm")
+    response = confirm(client)
     assert response.status_code == 200
     assert response.json()["status"] == "confirmed"
     assert response.json()["confirmed_at"] is not None

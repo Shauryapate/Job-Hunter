@@ -13,6 +13,16 @@ from pypdf.generic import DictionaryObject
 # and those bytes may be resume text. Broken files surface as exceptions, so mute them.
 logging.getLogger("pypdf").setLevel(logging.CRITICAL + 1)
 
+# Limits for a resume PDF. A resume is one or two pages; a large or tricky file could
+# otherwise keep the parser busy for minutes (a 50-page file took 94 s in the Phase 0 QC).
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_PDF_PAGES = 5
+MAX_TEXT_CHARS = 200_000
+
+
+class PdfTooLarge(ValueError):
+    """The PDF is over a page or text limit. The message is plain and safe to show."""
+
 
 def extract_pdf_text(path: Path) -> str:
     """Return the text of every page, one physical line per line, trailing spaces removed.
@@ -28,16 +38,34 @@ def extract_pdf_links(path: Path) -> list[str]:
     return _links(PdfReader(path))
 
 
-def read_pdf_bytes(content: bytes) -> tuple[str, list[str]]:
-    """Text and links of one in-memory PDF, so both always come from the same bytes."""
+def read_pdf_bytes(
+    content: bytes, *, max_pages: int = MAX_PDF_PAGES, max_chars: int = MAX_TEXT_CHARS
+) -> tuple[str, list[str]]:
+    """Text and links of one in-memory PDF, so both always come from the same bytes.
+
+    Raises PdfTooLarge when the file has more than max_pages pages (checked before any text
+    is extracted) or more than max_chars characters of text.
+    """
     reader = PdfReader(BytesIO(content))
-    return _text(reader), _links(reader)
+    pages = len(reader.pages)
+    if pages > max_pages:
+        raise PdfTooLarge(
+            f"The PDF has {pages} pages. A resume can have at most {max_pages} pages."
+        )
+    return _text(reader, max_chars), _links(reader)
 
 
-def _text(reader: PdfReader) -> str:
+def _text(reader: PdfReader, max_chars: int | None = None) -> str:
     lines: list[str] = []
+    size = 0
     for page in reader.pages:
-        lines.extend(line.rstrip() for line in (page.extract_text() or "").splitlines())
+        page_text = page.extract_text() or ""
+        size += len(page_text)
+        if max_chars is not None and size > max_chars:
+            raise PdfTooLarge(
+                f"The PDF holds too much text. A resume can have at most {max_chars:,} characters."
+            )
+        lines.extend(line.rstrip() for line in page_text.splitlines())
     return "\n".join(lines)
 
 

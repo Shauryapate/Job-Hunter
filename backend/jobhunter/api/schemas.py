@@ -27,9 +27,17 @@ class ResumeOut(BaseModel):
 
 
 class FactsIn(BaseModel):
-    """Body of PUT /api/resume/facts."""
+    """Body of PUT /api/resume/facts. expected_updated_at is the updated_at the client loaded
+    (ISO 8601); a different value on the row gives 409."""
 
     facts: FactsBank
+    expected_updated_at: datetime
+
+
+class ConfirmIn(BaseModel):
+    """Body of POST /api/resume/confirm, with the same stale-write check as FactsIn."""
+
+    expected_updated_at: datetime
 
 
 class ProviderStatus(BaseModel):

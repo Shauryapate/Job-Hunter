@@ -98,6 +98,8 @@ Each real change has a short ADR in `docs/adr/`.
 9. **ADR-009** Source D (job search APIs): decision recorded in Phase 1 after reading each API's terms.
 10. **ADR-010** Host ports 8100 and 8180. Ports 8000 and 8080 are used by other projects of the owner.
 11. **ADR-011** The tailored resume is built from the owner's own LaTeX file with pdfLaTeX. Content changes only. A4, one page, same layout, checked by tests. DOCX is optional and off. The owner asked for this.
+12. **ADR-012** Polite crawling: robots.txt (RFC 9309, through protego), one request every 2 seconds per domain, cache and back-off. Sources: Greenhouse, Lever and Ashby public feeds and careers pages. SmartRecruiters and Workday JSON are not used.
+13. **ADR-013** Job intake: only role-family titles in India, remote or unknown locations are stored. Rules for when two openings are the same job. A job closes after two complete reads without it.
 
 Small additions that cost little and help a lot:
 

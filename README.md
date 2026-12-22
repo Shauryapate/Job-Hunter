@@ -59,6 +59,21 @@ The AI features use two free services. Both are optional.
 
 Never share `.env`. It is ignored by git on purpose. If you use Docker, restart after changing it: `docker compose up -d`.
 
+## Finding jobs (Phase 1)
+
+The app looks for jobs at the companies on your watchlist. It reads their public job boards and career pages, and it waits between requests.
+
+Start a run in one of two ways:
+
+- Open the Runs page and press "Run now". Tick "Dry run" to look without saving anything. The run page updates by itself until the run is done.
+- In a terminal, run `./jh.ps1 run-pipeline` (or `make run-pipeline` on Linux). Add `--dry-run` to save nothing. Add `--only slug1,slug2` to check only some companies.
+
+The Companies page shows the watchlist. You can pause, resume, remove and restore a company, fix its careers link or hiring system, add a new company, and press "Check now" to read one company at once.
+
+"Needs manual check" means the app could not read that company's jobs by itself, for example because the page needs JavaScript. Open the careers page yourself. You can paste a job you like with "Add a job" on the Jobs page, as a link or as pasted text.
+
+Jobs from LinkedIn, Naukri and Indeed come later, from the alert emails you get from those sites. The app never reads those sites directly.
+
 ## Daily use
 
 Coming in Phase 1 (finding jobs) and Phase 2 (scoring). This section will explain the daily routine then.

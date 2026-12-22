@@ -29,7 +29,7 @@ help:
 	@echo "  make lint          ruff check and ruff format --check"
 	@echo "  make typecheck     mypy, then the frontend type check"
 	@echo "  make migrate       Update the database to the latest version"
-	@echo "  make run-pipeline  Fetch and score jobs (Phase 1)"
+	@echo "  make run-pipeline  Fetch jobs now (options: ARGS=\"--dry-run --only slug1,slug2\")"
 	@echo "  make backup        Back up the data folder (Phase 5)"
 	@echo "  make help          Show this list"
 
@@ -62,8 +62,9 @@ typecheck:
 migrate:
 	$(UV) python -m jobhunter.cli migrate
 
+# Extra options go in ARGS, for example: make run-pipeline ARGS="--dry-run --only acme"
 run-pipeline:
-	$(call RUN_CLI,run-pipeline,1)
+	$(UV) python -m jobhunter.cli run-pipeline $(ARGS)
 
 backup:
 	$(call RUN_CLI,backup,5)

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "a1b2c3d4-0001",
+    "text": "Data Scientist",
+    "hostedUrl": "https://jobs.lever.co/zenithlabs/a1b2c3d4-0001",
+    "applyUrl": "https://jobs.lever.co/zenithlabs/a1b2c3d4-0001/apply",
+    "createdAt": 1765000000000,
+    "workplaceType": "hybrid",
+    "country": "IN",
+    "categories": {
+      "commitment": "Full-time",
+      "department": "Data",
+      "team": "Insights",
+      "location": "Pune",
+      "allLocations": ["Pune", "Mumbai"]
+    },
+    "descriptionPlain": "We turn data into decisions.",
+    "description": "<div>We turn data into decisions.</div>",
+    "lists": [
+      {"text": "What you will do", "content": "<li>Build models</li><li>Present results</li>"},
+      {"text": "What you bring", "content": "<li>Statistics</li>"}
+    ],
+    "additionalPlain": "We welcome all applicants."
+  },
+  {
+    "id": "a1b2c3d4-0002",
+    "text": "Broken posting without a link",
+    "categories": {"location": "Delhi"}
+  }
+]

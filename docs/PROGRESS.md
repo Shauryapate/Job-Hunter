@@ -4,9 +4,9 @@ A new session must be able to continue from this file alone.
 
 ## Now
 
-- **Current phase:** 1 Job intake (starting)
-- **Status:** Phase 0 passed QC, signed off and committed on 2026-12-16
-- **Next task:** step 4 of "Handoff (2026-12-16)" just below: start Phase 1 from `handoff/phase1_draft/`
+- **Current phase:** 1 Job intake: done, signed off and committed on 2026-12-22
+- **Status:** Phase 1 passed QC (4 rounds plus an owner-approved short fix pass), see `docs/qc/phase-1.md`
+- **Next task:** each as a `/build-verify` run (`.claude/commands/build-verify.md`): 1. Today swipe view backend (`.hallmark/plan/today-swipe-backend.md`); 2. Hallmark redesign (install the approved fonts and puppeteer-core first); 3. big feeds, Pinpoint, Teamtailor and Workable after an ADR-012 update, seed and slug checks; 4. Company Finder (write ADR-014 first). Still waiting for the owner: the 12 questions in `docs/GAP_ANALYSIS.md` section 4.
 
 ## Handoff (2026-12-16): the project moved to a new device
 
@@ -119,3 +119,10 @@ From the Phase 0 QC (non-blocking, all warned or harmless; see `docs/qc/phase-0.
 3. QC: passed after 3 rounds plus 3 owner-approved narrow fixes (never drop a line; F1; F1-rest).
 4. Real resume: parses with 0 warnings and 128 facts, unchanged.
 5. Next: Phase 1 job intake from `handoff/phase1_draft/`.
+
+**Phase 1 Job intake (2026-12-22)**
+1. Done: polite client, Greenhouse, Lever and Ashby feeds, careers-page reader, manual add, intake, duplicates, closing, runs, scheduler, API, CLI, Jobs, Companies and Runs screens.
+2. Checks: 4950 backend tests pass (9 expected skips), 115 frontend tests, 99 percent coverage (sources/ and pipeline/ 100), ruff, mypy and tsc clean.
+3. QC: 4 rounds plus a short fix pass and the job-word removal; fresh verifier and judge passed with 0 fix loops.
+4. Real runs: two owner-started preview runs; most careers pages need a manual check (JS shells, not-read systems, bad seeds), see `docs/research/more-sources-2026-12-20.md`.
+5. Next: swipe view backend, redesign, more portals, Company Finder.

@@ -6,12 +6,21 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from jobhunter.config import Settings
 from jobhunter.db.models.resume import Resume
+from tests.api.app_client import app_client
 from tests.resume.pdf_builder import build_fixture_pdf
+
+
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
+    """Test client with an allowed Host and the app header, like the real UI (section 12.5)."""
+    return app_client(app)
 
 
 @pytest.fixture

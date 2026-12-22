@@ -1,5 +1,23 @@
 // The only file in the app that calls fetch.
-import type { FactsBank, HealthOut, ResumeOut, StatusOut } from "./types";
+import type {
+  CompanyIn,
+  CompanyOut,
+  CompanyPatch,
+  CompanyQuery,
+  FactsBank,
+  HealthOut,
+  JobDetailOut,
+  JobPage,
+  JobQuery,
+  ManualJobIn,
+  ManualJobOut,
+  MetaOut,
+  ResumeOut,
+  RunDetailOut,
+  RunOut,
+  RunStartIn,
+  StatusOut,
+} from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -44,7 +62,9 @@ async function errorFrom(res: Response): Promise<ApiError> {
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(path, init);
+    const headers = new Headers(init?.headers);
+    headers.set("X-JobHunter", "1");
+    res = await fetch(path, { ...init, headers });
   } catch {
     throw new ApiError("Cannot reach the backend. Start it with ./jh.ps1 dev or ./jh.ps1 up.", 0);
   }
@@ -81,14 +101,75 @@ export function parseResume(file?: File): Promise<ResumeOut> {
   return json<ResumeOut>("/api/resume/parse", { method: "POST", body });
 }
 
-export function saveResumeFacts(facts: FactsBank): Promise<ResumeOut> {
-  return json<ResumeOut>("/api/resume/facts", {
-    method: "PUT",
+function sendJson(method: string, body: unknown): RequestInit {
+  return {
+    method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ facts }),
-  });
+    body: JSON.stringify(body),
+  };
 }
 
-export function confirmResume(): Promise<ResumeOut> {
-  return json<ResumeOut>("/api/resume/confirm", { method: "POST" });
+export function saveResumeFacts(facts: FactsBank, expectedUpdatedAt: string): Promise<ResumeOut> {
+  return json<ResumeOut>(
+    "/api/resume/facts",
+    sendJson("PUT", { facts, expected_updated_at: expectedUpdatedAt }),
+  );
+}
+
+export function confirmResume(expectedUpdatedAt: string): Promise<ResumeOut> {
+  return json<ResumeOut>(
+    "/api/resume/confirm",
+    sendJson("POST", { expected_updated_at: expectedUpdatedAt }),
+  );
+}
+
+/** Builds "?a=1&b=2" from the filled-in values only. */
+export function buildQuery(params: object): string {
+  const out = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    out.set(key, String(value));
+  }
+  const text = out.toString();
+  return text ? `?${text}` : "";
+}
+
+export function listJobs(query: JobQuery = {}): Promise<JobPage> {
+  return json<JobPage>(`/api/jobs${buildQuery(query)}`);
+}
+
+export function getJob(id: number): Promise<JobDetailOut> {
+  return json<JobDetailOut>(`/api/jobs/${id}`);
+}
+
+export function addManualJob(body: ManualJobIn): Promise<ManualJobOut> {
+  return json<ManualJobOut>("/api/jobs/manual", sendJson("POST", body));
+}
+
+export function listCompanies(query: CompanyQuery = {}): Promise<CompanyOut[]> {
+  return json<CompanyOut[]>(`/api/companies${buildQuery(query)}`);
+}
+
+export function addCompany(body: CompanyIn): Promise<CompanyOut> {
+  return json<CompanyOut>("/api/companies", sendJson("POST", body));
+}
+
+export function patchCompany(id: number, body: CompanyPatch): Promise<CompanyOut> {
+  return json<CompanyOut>(`/api/companies/${id}`, sendJson("PATCH", body));
+}
+
+export function listRuns(): Promise<RunOut[]> {
+  return json<RunOut[]>("/api/runs");
+}
+
+export function getRun(id: number): Promise<RunDetailOut> {
+  return json<RunDetailOut>(`/api/runs/${id}`);
+}
+
+export function startRun(body: RunStartIn = {}): Promise<RunOut> {
+  return json<RunOut>("/api/runs", sendJson("POST", body));
+}
+
+export function getMeta(): Promise<MetaOut> {
+  return json<MetaOut>("/api/meta");
 }

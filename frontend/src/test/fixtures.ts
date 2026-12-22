@@ -1,4 +1,16 @@
-import type { FactsBank, ResumeOut, StatusOut } from "../api/types";
+import type {
+  CompanyOut,
+  FactsBank,
+  JobDetailOut,
+  JobOut,
+  JobPage,
+  MetaOut,
+  ResumeOut,
+  RunCounts,
+  RunDetailOut,
+  RunOut,
+  StatusOut,
+} from "../api/types";
 
 export function makeFacts(): FactsBank {
   return {
@@ -110,4 +122,137 @@ export function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+export function makeJob(overrides: Partial<JobOut> = {}): JobOut {
+  return {
+    id: 7,
+    title: "Data Scientist",
+    company_name: "Acme Analytics",
+    company_id: 3,
+    role_family: "data_scientist",
+    location_raw: "Pune, India",
+    cities: ["Pune"],
+    country: "IN",
+    workplace: "hybrid",
+    location_tier: 1,
+    url: "https://jobs.example.com/acme/7",
+    apply_url: "https://jobs.example.com/acme/7/apply",
+    posted_at: "2026-12-01T04:00:00Z",
+    first_seen_at: "2026-12-02T04:00:00Z",
+    last_seen_at: "2026-12-15T04:00:00Z",
+    status: "open",
+    closed_at: null,
+    source_kinds: ["greenhouse"],
+    ...overrides,
+  };
+}
+
+export function makeJobDetail(overrides: Partial<JobDetailOut> = {}): JobDetailOut {
+  return {
+    ...makeJob(),
+    description_text: "Line one\n<b>not bold</b>\nLine three",
+    sources: [
+      {
+        kind: "greenhouse",
+        source_key: "acme",
+        url: "https://jobs.example.com/acme/7",
+        first_seen_at: "2026-12-02T04:00:00Z",
+        last_seen_at: "2026-12-15T04:00:00Z",
+        closed_at: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function makeJobPage(items: JobOut[], total = items.length): JobPage {
+  return { items, total, page: 1, page_size: 25 };
+}
+
+export function makeMeta(): MetaOut {
+  return {
+    families: [{ key: "data_scientist", label: "Data scientist" }],
+    cities: ["Pune", "Bangalore"],
+    source_kinds: ["greenhouse", "lever"],
+    categories: [],
+  };
+}
+
+export function makeCompany(overrides: Partial<CompanyOut> = {}): CompanyOut {
+  return {
+    id: 3,
+    name: "Acme Analytics",
+    slug: "acme-analytics",
+    careers_url: "https://careers.example.com/acme",
+    ats: "greenhouse",
+    ats_token: "acme",
+    ats_region: "global",
+    category: null,
+    cities: ["Pune"],
+    origin: "seed",
+    watch: "active",
+    check_status: "verified",
+    last_checked_at: "2026-12-15T04:00:00Z",
+    last_error_kind: null,
+    detected_system: null,
+    open_jobs: 4,
+    ...overrides,
+  };
+}
+
+export function makeCounts(overrides: Partial<RunCounts> = {}): RunCounts {
+  return {
+    companies: 2,
+    companies_ok: 2,
+    companies_failed: 0,
+    fetched: 30,
+    kept: 10,
+    skipped_role: 15,
+    skipped_location: 5,
+    skipped_invalid: 0,
+    skipped_expired: 0,
+    new: 6,
+    updated: 1,
+    unchanged: 3,
+    merged: 0,
+    reopened: 0,
+    closed: 2,
+    ...overrides,
+  };
+}
+
+export function makeRun(overrides: Partial<RunOut> = {}): RunOut {
+  return {
+    id: 11,
+    trigger: "manual",
+    dry_run: false,
+    status: "ok",
+    started_at: "2026-12-15T04:00:00Z",
+    finished_at: "2026-12-15T04:01:05Z",
+    duration_ms: 65000,
+    only: null,
+    totals: makeCounts(),
+    llm_calls: 0,
+    cost_inr: 0,
+    ...overrides,
+  };
+}
+
+export function makeRunDetail(overrides: Partial<RunDetailOut> = {}): RunDetailOut {
+  return {
+    ...makeRun(),
+    by_source: { greenhouse: makeCounts({ fetched: 20, new: 4 }) },
+    companies: [
+      { slug: "acme-analytics", kind: "greenhouse", status: "ok", fetched: 20, kept: 6, new: 4, closed: 1, error_kind: null },
+      { slug: "beta-labs", kind: null, status: "failed", fetched: 0, kept: 0, new: 0, closed: 0, error_kind: "http_404" },
+    ],
+    errors: [{ slug: "beta-labs", kind: "http_404" }],
+    ...overrides,
+  };
+}
+
+/** An error with a status, like ApiError (which the automock of the client replaces). */
+export function apiError(message: string, status: number): Error {
+  return Object.assign(new Error(message), { status });
 }

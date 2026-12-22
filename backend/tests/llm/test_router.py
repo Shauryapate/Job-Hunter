@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -14,11 +14,13 @@ from jobhunter.llm.cache import cache_key
 from jobhunter.llm.config import LLMConfig, parse_llm_config
 from jobhunter.llm.router import LLMRouter, scrub_request
 from jobhunter.llm.types import LLMError, LLMMessage, LLMRequest, LLMResponse
+from jobhunter.llm.usage import count_calls_today
 from tests.llm.conftest import RouterFactory
 from tests.llm.helpers import (
     USER_ID,
     FakeProvider,
     FakeSleep,
+    Job,
     Outcome,
     cache_rows,
     call_rows,
@@ -203,7 +205,9 @@ def test_retry_after_is_honoured_and_capped(
 
 
 def test_backoff_is_capped(make_router: RouterFactory, fake_sleep: FakeSleep) -> None:
-    config = parse_llm_config(config_data(retries=6, backoff_seconds=5))
+    data = config_data(retries=6, backoff_seconds=5)
+    data["providers"]["groq"]["daily_call_limit"] = 10
+    config = parse_llm_config(data)
     outcomes: list[Outcome] = [*[LLMError("timeout")] * 6, "ok"]
     groq = FakeProvider("groq", outcomes)
     make_router(groq, config=config).complete(make_request())
@@ -312,6 +316,7 @@ def test_personal_allowed_on_gemini_when_config_says_so(make_router: RouterFacto
     assert router.complete(make_request(personal=True)).provider == "gemini"
 
 
+@pytest.mark.usefixtures("frozen_clock")
 def test_provider_over_budget_is_skipped(
     make_router: RouterFactory, session_factory: Factory
 ) -> None:
@@ -322,6 +327,7 @@ def test_provider_over_budget_is_skipped(
     assert groq.requests == []
 
 
+@pytest.mark.usefixtures("frozen_clock")
 def test_cache_hits_and_old_calls_do_not_use_budget(
     make_router: RouterFactory, session_factory: Factory
 ) -> None:
@@ -333,6 +339,7 @@ def test_cache_hits_and_old_calls_do_not_use_budget(
     assert make_router(groq, FakeProvider("gemini")).complete(make_request()).provider == "groq"
 
 
+@pytest.mark.usefixtures("frozen_clock")
 def test_all_over_budget(make_router: RouterFactory, session_factory: Factory) -> None:
     _add_calls(session_factory, "groq", 5)
     _add_calls(session_factory, "gemini", 5)
@@ -341,6 +348,7 @@ def test_all_over_budget(make_router: RouterFactory, session_factory: Factory) -
     assert caught.value.kind == "budget"
 
 
+@pytest.mark.usefixtures("frozen_clock")
 def test_zero_limit_means_never(make_router: RouterFactory) -> None:
     data = config_data()
     data["providers"]["groq"]["daily_call_limit"] = 0
@@ -349,6 +357,7 @@ def test_zero_limit_means_never(make_router: RouterFactory) -> None:
     assert router.complete(make_request()).provider == "gemini"
 
 
+@pytest.mark.usefixtures("frozen_clock")
 def test_personal_skip_comes_before_budget(
     make_router: RouterFactory, session_factory: Factory
 ) -> None:
@@ -397,3 +406,78 @@ def test_response_from_provider_keeps_its_fields(make_router: RouterFactory) -> 
     reply = LLMResponse(text="t", provider="groq", model="custom", prompt_tokens=3)
     response = make_router(FakeProvider("groq", [reply])).complete(make_request())
     assert (response.model, response.prompt_tokens) == ("custom", 3)
+
+
+# --- the daily limit is checked before every attempt (QC 10) -------------------------------
+
+
+def _limit(limit: int, **overrides: object) -> LLMConfig:
+    data = config_data(**overrides)
+    for provider in data["providers"].values():
+        provider["daily_call_limit"] = limit
+    return parse_llm_config(data)
+
+
+@pytest.mark.usefixtures("frozen_clock")
+def test_retries_never_pass_the_daily_limit(
+    make_router: RouterFactory, session_factory: Factory
+) -> None:
+    groq = FakeProvider("groq", [LLMError("timeout")] * 11)
+    router = make_router(groq, config=_limit(5, retries=10))
+    with pytest.raises(LLMError) as caught:
+        router.complete(make_request())
+    assert caught.value.kind == "budget"
+    assert len(groq.requests) == 5
+    assert len(call_rows(session_factory)) == 5
+
+
+@pytest.mark.usefixtures("frozen_clock")
+def test_limit_counts_earlier_calls_of_the_day(
+    make_router: RouterFactory, session_factory: Factory
+) -> None:
+    _add_calls(session_factory, "groq", 3)
+    groq = FakeProvider("groq", [LLMError("timeout")] * 5)
+    gemini = FakeProvider("gemini", ["ok"])
+    router = make_router(groq, gemini, config=_limit(5, retries=4))
+    assert router.complete(make_request()).provider == "gemini"
+    assert len(groq.requests) == 2
+
+
+@pytest.mark.usefixtures("frozen_clock")
+def test_corrective_json_retry_never_passes_the_daily_limit(
+    make_router: RouterFactory, session_factory: Factory
+) -> None:
+    _add_calls(session_factory, "groq", 4)
+    groq = FakeProvider("groq", ['{"title": 1}', '{"title": "x", "years": 1}'])
+    with pytest.raises(LLMError) as caught:
+        make_router(groq, config=_limit(5)).complete_json(make_request(), Job)
+    assert caught.value.kind == "bad_json"
+    assert len(groq.requests) == 1
+    assert len(call_rows(session_factory)) == 5
+
+
+@pytest.mark.usefixtures("frozen_clock")
+def test_limit_five_over_both_providers_and_every_retry_kind(
+    make_router: RouterFactory, session_factory: Factory
+) -> None:
+    """Rate limits, timeouts, bad JSON and corrective retries together: at most 5 calls each."""
+    many: list[Outcome] = [rate_limited(), LLMError("timeout"), "nope", *[http_error(503)] * 9]
+    groq, gemini = FakeProvider("groq", list(many)), FakeProvider("gemini", list(many))
+    router = make_router(groq, gemini, config=_limit(5, retries=10))
+    with pytest.raises(LLMError):
+        router.complete_json(make_request(), Job)
+    assert (len(groq.requests), len(gemini.requests)) == (5, 5)
+    assert [r.provider for r in call_rows(session_factory)] == ["groq"] * 5 + ["gemini"] * 5
+
+
+def test_frozen_clock_counts_a_call_just_before_midnight_as_today(
+    frozen_clock: datetime, make_router: RouterFactory, session_factory: Factory
+) -> None:
+    _add_calls(session_factory, "groq", 4)
+    with session_factory() as session:
+        assert count_calls_today(session, "groq") == 4
+    groq = FakeProvider("groq", [LLMError("timeout")] * 3)
+    gemini = FakeProvider("gemini", ["ok"])
+    assert make_router(groq, gemini).complete(make_request()).provider == "gemini"
+    assert len(groq.requests) == 1
+    assert utcnow() == frozen_clock

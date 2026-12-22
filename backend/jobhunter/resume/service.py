@@ -27,7 +27,7 @@ from jobhunter.config import get_settings
 from jobhunter.db.base import utcnow
 from jobhunter.db.models.resume import Resume
 from jobhunter.resume.parser import ParseResult, parse_resume, verify_grounding
-from jobhunter.resume.pdf_text import read_pdf_bytes
+from jobhunter.resume.pdf_text import PdfTooLarge, read_pdf_bytes
 from jobhunter.resume.schema import FactsBank
 
 logger = logging.getLogger(__name__)
@@ -121,9 +121,14 @@ def read_master(db: Session, user_id: int) -> Resume:
     return row
 
 
-def save_facts(db: Session, user_id: int, facts: FactsBank) -> Resume:
-    """Store edited facts. Text that is not in the PDF is allowed but flagged. Status: parsed."""
-    row = _require_master(db, user_id)
+def save_facts(
+    db: Session, user_id: int, facts: FactsBank, expected_updated_at: datetime | None = None
+) -> Resume:
+    """Store edited facts. Text that is not in the PDF is allowed but flagged. Status: parsed.
+
+    expected_updated_at is the updated_at the client loaded. When it is given and the row has
+    changed since (for example in another browser tab), ResumeConflict is raised."""
+    row = _require_master(db, user_id, expected_updated_at)
     # Links are checked against the PDF's own link targets, never against earlier edits.
     ungrounded = verify_grounding(facts.iter_facts(), row.raw_text, row.source_links)
     kept = [w for w in row.parse_warnings if not w.startswith(_UNGROUNDED_PREFIX)]
@@ -140,9 +145,10 @@ def save_facts(db: Session, user_id: int, facts: FactsBank) -> Resume:
     return row
 
 
-def confirm(db: Session, user_id: int) -> Resume:
-    """Mark the master resume confirmed and write master_resume.json to the data folder."""
-    row = _require_master(db, user_id)
+def confirm(db: Session, user_id: int, expected_updated_at: datetime | None = None) -> Resume:
+    """Mark the master resume confirmed and write master_resume.json to the data folder.
+    expected_updated_at works as in save_facts."""
+    row = _require_master(db, user_id, expected_updated_at)
     bank = _stored_bank(row)
     seen_id, seen_facts = row.id, row.facts
     try:
@@ -179,6 +185,8 @@ def _read_file(pdf_path: Path) -> bytes:
 def _parse_bytes(content: bytes) -> _Parsed:
     try:
         text, links = read_pdf_bytes(content)
+    except PdfTooLarge as exc:
+        raise ResumeUnreadable(str(exc)) from None
     except Exception as exc:  # pypdf raises many kinds of errors for broken files
         raise ResumeUnreadable(
             f"The file could not be read as a PDF ({type(exc).__name__})."
@@ -239,9 +247,12 @@ def _retire_masters(db: Session, user_id: int) -> None:
 def _next_stamp(seen: datetime) -> datetime:
     """A stamp strictly later than seen. The clock can repeat within a millisecond on Windows,
     so "now" alone could let a second write carry the same stamp and pass the check."""
-    if seen.tzinfo is None:  # SQLite returns naive values; they are stored in UTC
-        seen = seen.replace(tzinfo=UTC)
-    return max(utcnow(), seen + _ONE_MICROSECOND)
+    return max(utcnow(), _as_utc(seen) + _ONE_MICROSECOND)
+
+
+def _as_utc(stamp: datetime) -> datetime:
+    """SQLite returns naive values; they are stored in UTC. A client may also send one."""
+    return stamp.replace(tzinfo=UTC) if stamp.tzinfo is None else stamp.astimezone(UTC)
 
 
 def _update_if_current(db: Session, row: Resume, **values: Any) -> None:
@@ -297,10 +308,14 @@ def _write_atomic(path: Path, data: bytes) -> None:
 # --- small helpers --------------------------------------------------------------------
 
 
-def _require_master(db: Session, user_id: int) -> Resume:
+def _require_master(
+    db: Session, user_id: int, expected_updated_at: datetime | None = None
+) -> Resume:
     row = get_master(db, user_id)
     if row is None:
         raise ResumeNotFound("No resume has been parsed yet.")
+    if expected_updated_at is not None and _as_utc(expected_updated_at) != _as_utc(row.updated_at):
+        raise ResumeConflict(_CHANGED)
     return row
 
 

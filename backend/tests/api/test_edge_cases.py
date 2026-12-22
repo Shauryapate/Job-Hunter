@@ -22,6 +22,7 @@ from jobhunter.db.session import (
     get_db,
 )
 from jobhunter.resume import service
+from tests.api.app_client import app_client, confirm
 
 PDF = "application/pdf"
 
@@ -57,7 +58,7 @@ def test_health_with_unreachable_database_reports_error(
 def test_resume_routes_with_unreachable_database_fail_cleanly(
     app: FastAPI, unreachable_db: Path, master_pdf: Path
 ) -> None:
-    quiet = TestClient(app, raise_server_exceptions=False)
+    quiet = app_client(app, raise_server_exceptions=False)
     for method, path in (("get", "/api/resume"), ("post", "/api/resume/parse")):
         response = getattr(quiet, method)(path)
         assert response.status_code == 500
@@ -124,13 +125,13 @@ def test_upload_filename_cannot_escape_the_data_folder(
 
 
 def test_confirm_before_any_parse_says_what_to_do(client: TestClient) -> None:
-    response = client.post("/api/resume/confirm")
+    response = confirm(client)
     assert response.status_code == 404
     assert response.json() == {"detail": "No resume has been parsed yet."}
 
 
 def test_confirm_before_parse_writes_no_json(client: TestClient, settings: Settings) -> None:
-    client.post("/api/resume/confirm")
+    confirm(client)
     assert not (settings.data_dir / "resume" / "master_resume.json").exists()
 
 
@@ -169,6 +170,8 @@ def test_put_facts_with_wrong_types_is_422_and_changes_nothing(
     before = _parse(client)
     original = copy.deepcopy(before["facts"])
     body = mutate(before["facts"])
+    if isinstance(body, dict):
+        body["expected_updated_at"] = before["updated_at"]
     response = client.put("/api/resume/facts", json=body)
     assert response.status_code == 422, label
     assert client.get("/api/resume").json()["facts"] == original
@@ -197,7 +200,7 @@ def test_parse_after_confirm_returns_to_parsed_with_one_master(
     client: TestClient, master_pdf: Path, resume_rows: Callable[[], list[tuple[int, bool]]]
 ) -> None:
     _parse(client)
-    assert client.post("/api/resume/confirm").status_code == 200
+    assert confirm(client).status_code == 200
     again = _parse(client)
     assert again["status"] == "parsed"
     assert again["confirmed_at"] is None

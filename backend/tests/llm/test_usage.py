@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
 
+import pytest
 from sqlalchemy.orm import Session
 
 from jobhunter.db.models.llm import LlmCall
@@ -71,6 +72,7 @@ def test_count_calls_today(session_factory: Factory) -> None:
         assert count_calls_today(session, "other", NOW) == 0
 
 
+@pytest.mark.usefixtures("frozen_clock")
 def test_count_defaults_to_now(session_factory: Factory) -> None:
     record_call(session_factory, USER_ID, CallRecord("groq", "m", "extract", "", "ok"))
     with session_factory() as session:

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from jobhunter.config import get_settings
 from jobhunter.db.models.llm import LlmCall
 from jobhunter.llm import load_llm_config
+from tests.api.app_client import confirm
 
 
 def test_status_without_keys_or_resume(client: TestClient) -> None:
@@ -39,7 +40,7 @@ def test_status_with_keys_calls_and_resume(
     assert body["providers"]["groq"]["calls_today"] == 1
     assert body["providers"]["gemini"]["configured"] is False
     assert body["resume"] == {"exists": True, "confirmed": False}
-    response = client.post("/api/resume/confirm")
+    response = confirm(client)
     assert response.status_code == 200
     status = client.get("/api/status")
     assert status.json()["resume"]["confirmed"] is True

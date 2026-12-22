@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from jobhunter.config import PROJECT_ROOT, Settings, get_settings, load_yaml_config
 
@@ -95,3 +96,35 @@ def test_load_yaml_config(
 
 def test_real_llm_yaml_loads() -> None:
     assert "providers" in load_yaml_config("llm")
+
+
+@pytest.mark.parametrize("bad", ["gsk_one\ngsk_two", "gsk with space", "gsk_été", "gsk_\x7f"])
+def test_unusable_api_key_counts_as_not_set(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, bad: str
+) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", bad)
+    monkeypatch.setenv("GEMINI_API_KEY", "gem_fine_value")
+    get_settings.cache_clear()
+    loaded = get_settings()
+    assert loaded.groq_api_key is None
+    assert loaded.gemini_api_key is not None
+    assert "GROQ_API_KEY ignored: an API key must be printable ASCII without spaces" in caplog.text
+    assert "gsk" not in caplog.text
+
+
+def test_blank_api_key_is_not_set_and_not_logged(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "   ")
+    get_settings.cache_clear()
+    assert get_settings().groq_api_key is None
+    assert "ignored" not in caplog.text
+
+
+def test_status_reports_an_unusable_key_as_not_configured(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, client: TestClient
+) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_two\nlines")
+    get_settings.cache_clear()
+    body = client.get("/api/status").json()
+    assert body["providers"]["groq"]["configured"] is False

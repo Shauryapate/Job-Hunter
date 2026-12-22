@@ -1,7 +1,10 @@
 # Task shortcuts for Windows PowerShell 5.1. Same task names as the Makefile.
-# Usage: ./jh.ps1 <task>      (run ./jh.ps1 help to see the list)
+# Usage: ./jh.ps1 <task> [options]   (run ./jh.ps1 help to see the list)
+# Options after the task go on to the command, for example: ./jh.ps1 run-pipeline --dry-run --only acme
 param(
-    [string]$Task = 'help'
+    [string]$Task = 'help',
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [object[]]$TaskArgs = @()
 )
 
 $ErrorActionPreference = 'Continue'
@@ -39,7 +42,7 @@ function Show-Help {
     Write-Host '  ./jh.ps1 lint          ruff check and ruff format --check'
     Write-Host '  ./jh.ps1 typecheck     mypy, then the frontend type check'
     Write-Host '  ./jh.ps1 migrate       Update the database to the latest version'
-    Write-Host '  ./jh.ps1 run-pipeline  Fetch and score jobs (Phase 1)'
+    Write-Host '  ./jh.ps1 run-pipeline  Fetch jobs now (options: --dry-run, --only slug1,slug2)'
     Write-Host '  ./jh.ps1 backup        Back up the data folder (Phase 5)'
     Write-Host '  ./jh.ps1 help          Show this list'
 }
@@ -69,6 +72,24 @@ function Invoke-Cli {
     }
     Write-Host $output
     return $code
+}
+
+# The extra options of a task as plain words. "--only a,b" unquoted arrives as an array, so
+# nested arrays are flattened; the CLI accepts comma or space separated slugs. Only simple
+# option characters are allowed, so nothing can be read as a shell command.
+function Get-TaskArgs {
+    param([object[]]$Values)
+    $words = @()
+    foreach ($value in $Values) {
+        foreach ($word in @($value)) {
+            $text = [string]$word
+            if ($text -notmatch '^[A-Za-z0-9_.,=-]+$') {
+                throw "Unsupported option: $text"
+            }
+            $words += $text
+        }
+    }
+    return ,$words
 }
 
 # Start the API and the web app side by side; stop the API when this script ends.
@@ -131,7 +152,11 @@ switch ($Task) {
         & uv run --no-sync python -m jobhunter.cli migrate
         $code = $LASTEXITCODE
     }
-    'run-pipeline' { $code = Invoke-Cli -Command 'run-pipeline' -Phase 1 }
+    'run-pipeline' {
+        $cliArgs = Get-TaskArgs -Values $TaskArgs
+        & uv run --no-sync python -m jobhunter.cli run-pipeline @cliArgs
+        $code = $LASTEXITCODE
+    }
     'backup' { $code = Invoke-Cli -Command 'backup' -Phase 5 }
     default {
         Write-Host "Unknown task: $Task"

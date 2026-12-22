@@ -1,0 +1,245 @@
+# Cities, India markers and location tiers (Phase 1, ADR-013).
+# Read by jobhunter/pipeline/config.py (LocationsConfig) and used by
+# jobhunter/pipeline/normalise.py (parse_location) and the job filters.
+#
+# How a location text is read:
+# - It is split on ";", "|", "/", " or ", "•" and new lines, lower-cased, punctuation becomes
+#   spaces. Every spelling below matches as whole words only ("india" never matches "Indiana").
+# - country is IN when any Indian city or India marker is found, else "other" when a foreign
+#   marker is found, else "unknown". Only "other" jobs are skipped: "Bangalore or London" is kept.
+# - tier: 1 for a tier1 city, 2 for a tier2 city or remote within India, 3 for any other
+#   place in India, none otherwise.
+# Every spelling may appear under one city only (the loader checks it).
+
+tier1:
+  - Ahmedabad
+  - Gandhinagar
+  - GIFT City
+  - Pune
+  - Bangalore
+
+tier2:
+  - Hyderabad
+
+# canonical city name -> spellings found in job feeds (lower case)
+aliases:
+  Ahmedabad: [ahmedabad, amdavad]
+  Gandhinagar: [gandhinagar]
+  GIFT City: [gift city, gift-city, giftcity, gujarat international finance tec-city, gift ifsc]
+  Pune: [pune, poona, hinjewadi, kharadi]
+  Bangalore: [bangalore, bengaluru, blr, bangaluru, banglore]
+  Hyderabad: [hyderabad, secunderabad, hitech city, hi-tech city]
+  Mumbai: [mumbai, bombay, navi mumbai, thane, powai]
+  Delhi: [delhi, new delhi]     # not "ncr": Gurgaon and Noida are NCR too
+  Gurgaon: [gurgaon, gurugram]
+  Noida: [noida, greater noida]
+  Chennai: [chennai, madras]
+  Kolkata: [kolkata, calcutta]
+  Kochi: [kochi, cochin, ernakulam]
+  Jaipur: [jaipur]
+  Indore: [indore]
+  Chandigarh: [chandigarh, mohali, panchkula]
+  Coimbatore: [coimbatore]
+  Vadodara: [vadodara, baroda]
+  Surat: [surat]
+  Thiruvananthapuram: [thiruvananthapuram, trivandrum, technopark]
+  Nagpur: [nagpur]
+  Bhubaneswar: [bhubaneswar, bhubaneshwar]
+  Mysore: [mysore, mysuru]
+  Visakhapatnam: [visakhapatnam, vizag, vishakhapatnam]
+  Lucknow: [lucknow]
+
+# Words that mean "in India" without naming a known city: the country, states and union territories.
+india_markers:
+  - india
+  - bharat
+  - andhra pradesh
+  - arunachal pradesh
+  - assam
+  - bihar
+  - chhattisgarh
+  - goa
+  - gujarat
+  - haryana
+  - himachal pradesh
+  - jharkhand
+  - karnataka
+  - kerala
+  - madhya pradesh
+  - maharashtra
+  - manipur
+  - meghalaya
+  - mizoram
+  - nagaland
+  - odisha
+  - orissa
+  - punjab
+  - rajasthan
+  - sikkim
+  - tamil nadu
+  - tamilnadu
+  - telangana
+  - tripura
+  - uttar pradesh
+  - uttarakhand
+  - west bengal
+  - andaman and nicobar
+  - dadra and nagar haveli
+  - daman and diu
+  - jammu and kashmir
+  - ladakh
+  - lakshadweep
+  - puducherry
+  - pondicherry
+
+# Countries, regions and large cities outside India. Ambiguous short words are left out on purpose.
+foreign_markers:
+  # countries and regions
+  - united states
+  - united states of america
+  - usa
+  - us
+  - u s
+  - america
+  - north america
+  - latin america
+  - latam
+  - americas
+  - canada
+  - mexico
+  - brazil
+  - argentina
+  - chile
+  - colombia
+  - united kingdom
+  - uk
+  - england
+  - scotland
+  - wales
+  - ireland
+  - europe
+  - emea
+  - eu
+  - germany
+  - france
+  - spain
+  - portugal
+  - italy
+  - netherlands
+  - belgium
+  - switzerland
+  - austria
+  - poland
+  - czech republic
+  - czechia
+  - romania
+  - hungary
+  - sweden
+  - norway
+  - denmark
+  - finland
+  - estonia
+  - greece
+  - ukraine
+  - israel
+  - united arab emirates
+  - uae
+  - saudi arabia
+  - qatar
+  - bahrain
+  - kuwait
+  - oman
+  - egypt
+  - nigeria
+  - kenya
+  - south africa
+  - singapore
+  - malaysia
+  - indonesia
+  - philippines
+  - vietnam
+  - thailand
+  - japan
+  - south korea
+  - korea
+  - china
+  - hong kong
+  - taiwan
+  - australia
+  - new zealand
+  - pakistan
+  - bangladesh
+  - sri lanka
+  - nepal
+  # large cities
+  - san francisco
+  - bay area
+  - silicon valley
+  - san jose
+  - palo alto
+  - mountain view
+  - sunnyvale
+  - menlo park
+  - seattle
+  - new york
+  - nyc
+  - boston
+  - chicago
+  - austin
+  - los angeles
+  - denver
+  - atlanta
+  - toronto
+  - vancouver
+  - montreal
+  - london
+  - manchester
+  - dublin
+  - berlin
+  - munich
+  - hamburg
+  - amsterdam
+  - paris
+  - madrid
+  - barcelona
+  - lisbon
+  - zurich
+  - stockholm
+  - copenhagen
+  - warsaw
+  - prague
+  - tel aviv
+  - dubai
+  - abu dhabi
+  - riyadh
+  - doha
+  - tokyo
+  - seoul
+  - beijing
+  - shanghai
+  - shenzhen
+  - kuala lumpur
+  - jakarta
+  - manila
+  - bangkok
+  - ho chi minh city
+  - sydney
+  - melbourne
+  - auckland
+  - karachi
+  - lahore
+  - dhaka
+  - colombo
+  - kathmandu
+
+remote_words:
+  - remote
+  - fully remote
+  - work from home
+  - wfh
+  - anywhere
+  - work from anywhere
+  - distributed
+
+hybrid_words:
+  - hybrid

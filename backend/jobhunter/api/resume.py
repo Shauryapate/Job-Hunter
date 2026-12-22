@@ -8,13 +8,12 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from jobhunter.api.deps import get_current_user_id, get_db
-from jobhunter.api.schemas import FactsIn, ResumeOut
+from jobhunter.api.schemas import ConfirmIn, FactsIn, ResumeOut
 from jobhunter.db.models.resume import Resume
 from jobhunter.resume import service
+from jobhunter.resume.pdf_text import MAX_UPLOAD_BYTES
 
 router = APIRouter(prefix="/resume")
-
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
 Db = Annotated[Session, Depends(get_db)]
 UserId = Annotated[int, Depends(get_current_user_id)]
@@ -71,17 +70,18 @@ def get_resume(db: Db, user_id: UserId) -> Resume:
 
 @router.put("/facts", response_model=ResumeOut)
 def put_facts(body: FactsIn, db: Db, user_id: UserId) -> Resume:
-    """Save the facts the owner edited. The status goes back to parsed."""
+    """Save the facts the owner edited. The status goes back to parsed. 409 when the row
+    changed after the client loaded it."""
     try:
-        return service.save_facts(db, user_id, body.facts)
+        return service.save_facts(db, user_id, body.facts, body.expected_updated_at)
     except service.ResumeError as error:
         raise _http_error(error) from None
 
 
 @router.post("/confirm", response_model=ResumeOut)
-def confirm_resume(db: Db, user_id: UserId) -> Resume:
+def confirm_resume(body: ConfirmIn, db: Db, user_id: UserId) -> Resume:
     """Mark the resume confirmed and write master_resume.json."""
     try:
-        return service.confirm(db, user_id)
+        return service.confirm(db, user_id, body.expected_updated_at)
     except service.ResumeError as error:
         raise _http_error(error) from None

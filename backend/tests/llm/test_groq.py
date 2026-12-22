@@ -177,3 +177,37 @@ def test_parse_retry_after_http_date() -> None:
     past = datetime.now(UTC) - timedelta(hours=1)
     assert parse_retry_after(format_datetime(past, usegmt=True)) == 0.0
     assert parse_retry_after("Wed, 13 Dec 2026 10:00:00") is not None
+
+
+BAD_KEYS = [
+    "gsk_line_one\ngsk_line_two",
+    "gsk with space",
+    "gsk_tab\tinside",
+    "gsk_smart“quote”",
+    "gsk_été",
+    "gsk_nul\x00",
+]
+
+
+@pytest.mark.parametrize("bad", BAD_KEYS)
+def test_unusable_key_counts_as_not_configured(
+    llm_config: LLMConfig, http_mock: respx.MockRouter, caplog: pytest.LogCaptureFixture, bad: str
+) -> None:
+    route = http_mock.post(GROQ_CHAT).mock(return_value=_reply("{}"))
+    provider = GroqProvider(llm_config.providers["groq"], SecretStr(bad), httpx.Client())
+    assert not provider.is_configured()
+    with pytest.raises(LLMError) as caught:
+        provider.complete(make_request())
+    assert caught.value.kind == "no_key"
+    assert not route.called
+    assert "groq API key ignored: it must be printable ASCII without spaces" in caplog.text
+    assert bad not in caplog.text
+    assert "gsk_" not in caplog.text
+
+
+def test_key_with_only_outer_whitespace_is_usable(
+    llm_config: LLMConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    provider = GroqProvider(llm_config.providers["groq"], SecretStr(f" {KEY}\r\n"), httpx.Client())
+    assert provider.is_configured()
+    assert "ignored" not in caplog.text

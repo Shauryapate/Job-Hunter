@@ -131,6 +131,8 @@ class LLMRouter:
     def _final_error(self, request: LLMRequest, failures: list[str]) -> LLMError:
         if any(item.endswith("=bad_json") for item in failures):
             return LLMError("bad_json", "no provider returned JSON that fits the schema")
+        if failures and all(item.endswith("=budget") for item in failures):
+            return LLMError("budget", "every allowed provider reached its daily call limit")
         message = "all providers failed: " + ", ".join(failures)
         if request.personal and self._personal_skipped():
             message += f"; {_PERSONAL_BLOCKED}"
@@ -197,14 +199,17 @@ class LLMRouter:
     def _try_provider[V](
         self, provider: LLMProvider, request: LLMRequest, check: Check[V]
     ) -> tuple[LLMResponse, V]:
-        """Retries, then one corrective retry when the reply fails the check."""
+        """Retries, then one corrective retry when the reply fails the check.
+
+        Once the provider has answered with a reply that failed the check, its failure is
+        bad_json, even when the corrective retry then fails on the network or the budget."""
         try:
             return self._with_retries(provider, request, check)
         except _BadReply as bad:
             corrective = _with_correction(request, bad.text, bad.detail)
         try:
             return self._with_retries(provider, corrective, check)
-        except _BadReply:
+        except (_BadReply, LLMError):
             pass
         raise LLMError("bad_json", f"{provider.name} reply did not fit the schema")
 
@@ -230,7 +235,10 @@ class LLMRouter:
     def _attempt[V](
         self, provider: LLMProvider, request: LLMRequest, check: Check[V]
     ) -> tuple[LLMResponse, V]:
-        """One provider call and one usage row."""
+        """One provider call and one usage row. The daily limit is checked before every call,
+        so retries and the corrective retry can never pass it."""
+        if self._over_budget(provider):
+            raise LLMError("budget", f"{provider.name} reached its daily call limit")
         model = self._settings_for(provider).models.for_task(request.task)
         started = time.monotonic()
         try:

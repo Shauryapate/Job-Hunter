@@ -117,7 +117,14 @@ export default function ResumePage() {
       setResume(await action());
       after?.();
     } catch (e) {
-      setActionError(message(e));
+      if ((e as { status?: number }).status === 409) {
+        // The resume changed somewhere else: show the saved version.
+        setDraft(null);
+        load();
+        setActionError("The resume was changed somewhere else. The latest version is shown. Your edit was not saved.");
+      } else {
+        setActionError(message(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -133,8 +140,8 @@ export default function ResumePage() {
       mutate(copy);
       return copy;
     });
-  const save = () => draft && run(() => saveResumeFacts(draft), () => setDraft(null));
-  const confirm = () => run(confirmResume);
+  const save = () => resume && draft && run(() => saveResumeFacts(draft, resume.updated_at), () => setDraft(null));
+  const confirm = () => resume && run(() => confirmResume(resume.updated_at));
   const doParse = (file?: File) => {
     setPending(null);
     return run(() => parseResume(file), () => setDraft(null));

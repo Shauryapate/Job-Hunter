@@ -34,3 +34,6 @@ Thumbs.db
 
 # Transfer folder between devices (not committed)
 handoff/
+
+# Build & Verify run notes
+.claude/runs/

@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from jobhunter.db.models.resume import Resume
 from jobhunter.db.session import SessionLocal, ensure_default_user
 from jobhunter.resume import service
 from jobhunter.resume.schema import Fact, FactsBank
+from tests.api.app_client import app_client, confirm, put_facts
 from tests.resume.pdf_builder import FIXTURE_LINKS
 
 PDF = "application/pdf"
@@ -36,7 +38,7 @@ def _parse(client: TestClient) -> dict[str, Any]:
 
 
 def _put(client: TestClient, facts: dict[str, Any]) -> dict[str, Any]:
-    response = client.put("/api/resume/facts", json={"facts": facts})
+    response = put_facts(client, facts)
     assert response.status_code == 200, response.text
     return dict(response.json())
 
@@ -120,14 +122,15 @@ def test_edit_that_races_a_parse_is_409_and_leaves_the_retired_row_alone(
     edited["experience"][0]["bullets"].pop()
     original = service._require_master
 
-    def read_then_parse(db: Session, user_id: int) -> Resume:
-        row = original(db, user_id)
+    def read_then_parse(db: Session, user_id: int, expected: datetime | None = None) -> Resume:
+        row = original(db, user_id, expected)
         with SessionLocal(bind=engine) as other:
             service.parse_and_store(other, user_id, master_pdf)
         return row
 
     monkeypatch.setattr(service, "_require_master", read_then_parse)
-    response = client.put("/api/resume/facts", json={"facts": edited})
+    body = {"facts": edited, "expected_updated_at": first["updated_at"]}
+    response = client.put("/api/resume/facts", json=body)
     assert response.status_code == 409
     assert response.json() == CHANGED
     rows = resume_rows()
@@ -148,8 +151,8 @@ def test_confirm_that_races_an_edit_is_409_and_writes_no_json(
     original = service._require_master
     state = {"edited": False}
 
-    def read_then_edit(db: Session, user_id: int) -> Resume:
-        row = original(db, user_id)
+    def read_then_edit(db: Session, user_id: int, expected: datetime | None = None) -> Resume:
+        row = original(db, user_id, expected)
         if not state["edited"]:
             state["edited"] = True
             with SessionLocal(bind=engine) as other:
@@ -157,7 +160,7 @@ def test_confirm_that_races_an_edit_is_409_and_writes_no_json(
         return row
 
     monkeypatch.setattr(service, "_require_master", read_then_edit)
-    response = client.post("/api/resume/confirm")
+    response = client.post("/api/resume/confirm", json={"expected_updated_at": body["updated_at"]})
     assert response.status_code == 409
     assert response.json() == CHANGED
     stored = _stored(engine, body["id"])
@@ -173,8 +176,8 @@ def test_confirm_that_races_the_same_confirm_succeeds(
     original = service._require_master
     state = {"confirmed": False}
 
-    def read_then_confirm(db: Session, user_id: int) -> Resume:
-        row = original(db, user_id)
+    def read_then_confirm(db: Session, user_id: int, expected: datetime | None = None) -> Resume:
+        row = original(db, user_id, expected)
         if not state["confirmed"]:
             state["confirmed"] = True
             with SessionLocal(bind=engine) as other:
@@ -182,7 +185,7 @@ def test_confirm_that_races_the_same_confirm_succeeds(
         return row
 
     monkeypatch.setattr(service, "_require_master", read_then_confirm)
-    response = client.post("/api/resume/confirm")
+    response = client.post("/api/resume/confirm", json={"expected_updated_at": body["updated_at"]})
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "confirmed"
     assert response.json()["id"] == body["id"]
@@ -326,7 +329,7 @@ def test_confirm_whose_json_cannot_be_written_stays_parsed(
 ) -> None:
     body = _parse(client)
     monkeypatch.setattr(service.os, "replace", _fail_replace)
-    response = client.post("/api/resume/confirm")
+    response = confirm(client)
     assert response.status_code == 500
     assert "secret" not in response.text
     assert _stored(engine, body["id"]).status == "parsed"
@@ -336,10 +339,14 @@ def test_confirm_writes_the_json_atomically(
     client: TestClient, settings: Settings, master_pdf: Path
 ) -> None:
     body = _parse(client)
-    assert client.post("/api/resume/confirm").status_code == 200
+    assert confirm(client).status_code == 200
     folder = settings.data_dir / "resume"
     assert json.loads((folder / service.MASTER_JSON_NAME).read_text("utf-8")) == body["facts"]
     assert [p.name for p in folder.iterdir() if p.suffix == ".tmp"] == []
+
+
+def _stamped(stamp: str) -> dict[str, str]:
+    return {"expected_updated_at": stamp}
 
 
 def test_stored_facts_that_no_longer_validate_give_a_clean_422(
@@ -353,8 +360,14 @@ def test_stored_facts_that_no_longer_validate_give_a_clean_422(
         broken["experience"][0]["bullets"][0]["numbers"] = "Asha secret text"
         row.facts = broken
         session.commit()
-    for method, path in (("post", "/api/resume/confirm"), ("get", "/api/resume")):
-        response = getattr(client, method)(path)
+        stamp = row.updated_at.isoformat()
+    for path, response in (
+        (
+            "/api/resume/confirm",
+            client.post("/api/resume/confirm", json={"expected_updated_at": stamp}),
+        ),
+        ("/api/resume", client.get("/api/resume")),
+    ):
         assert response.status_code == 422, path
         assert "Asha" not in response.text
         assert "Parse the PDF again" in response.json()["detail"]
@@ -387,7 +400,7 @@ def test_master_pdf_that_vanishes_after_the_check_is_404(
 def test_pypdf_never_logs_bytes_of_a_bad_upload(
     app: FastAPI, caplog: pytest.LogCaptureFixture
 ) -> None:
-    client = TestClient(app)
+    client = app_client(app)
     caplog.set_level(logging.DEBUG)
     response = client.post(
         "/api/resume/parse", files={"file": ("cv.pdf", b"Asha Mehta, data analyst", PDF)}

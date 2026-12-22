@@ -1,7 +1,12 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import CompaniesPage from "./pages/CompaniesPage";
+import JobDetailPage from "./pages/JobDetailPage";
+import JobsPage from "./pages/JobsPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import ResumePage from "./pages/ResumePage";
+import RunDetailPage from "./pages/RunDetailPage";
+import RunsPage from "./pages/RunsPage";
 import SettingsPage from "./pages/SettingsPage";
 
 export default function App() {
@@ -18,26 +23,8 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="jobs"
-          element={
-            <PlaceholderPage
-              name="Jobs"
-              summary="Every job found, scored and filterable."
-              phase={1}
-            />
-          }
-        />
-        <Route
-          path="jobs/:id"
-          element={
-            <PlaceholderPage
-              name="Job detail"
-              summary="One job with its score, why it matches, and a tailored resume."
-              phase={2}
-            />
-          }
-        />
+        <Route path="jobs" element={<JobsPage />} />
+        <Route path="jobs/:id" element={<JobDetailPage />} />
         <Route
           path="tracker"
           element={
@@ -48,16 +35,7 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="companies"
-          element={
-            <PlaceholderPage
-              name="Companies"
-              summary="The companies being watched for new openings."
-              phase={1}
-            />
-          }
-        />
+        <Route path="companies" element={<CompaniesPage />} />
         <Route
           path="analytics"
           element={
@@ -80,16 +58,8 @@ export default function App() {
         />
         <Route path="resume" element={<ResumePage />} />
         <Route path="settings" element={<SettingsPage />} />
-        <Route
-          path="runs"
-          element={
-            <PlaceholderPage
-              name="Runs"
-              summary="A history of each job search run and what it found."
-              phase={1}
-            />
-          }
-        />
+        <Route path="runs" element={<RunsPage />} />
+        <Route path="runs/:id" element={<RunDetailPage />} />
         <Route
           path="*"
           element={

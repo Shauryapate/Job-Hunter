@@ -1,0 +1,50 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "7f3e0000-0001",
+      "title": "Analytics Engineer",
+      "location": "Hyderabad",
+      "secondaryLocations": [{"location": "Chennai"}, {"location": "Hyderabad"}],
+      "department": "Data",
+      "team": "Platform",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Hybrid",
+      "employmentType": "FullTime",
+      "descriptionPlain": "Model the warehouse for Northwind Data.",
+      "descriptionHtml": "<p>Model the warehouse for Northwind Data.</p>",
+      "publishedAt": "2026-11-15T08:00:00.000+00:00",
+      "updatedAt": "2026-12-10T08:00:00.000+00:00",
+      "jobUrl": "https://jobs.ashbyhq.com/northwinddata/7f3e0000-0001",
+      "applyUrl": "https://jobs.ashbyhq.com/northwinddata/7f3e0000-0001/application"
+    },
+    {
+      "id": "7f3e0000-0002",
+      "title": "Support Analyst",
+      "location": "Remote",
+      "isListed": true,
+      "isRemote": true,
+      "descriptionHtml": "<p>Help customers &amp; teams.</p><ul><li>Triage</li></ul>",
+      "jobUrl": "https://jobs.ashbyhq.com/northwinddata/7f3e0000-0002"
+    },
+    {
+      "id": "7f3e0000-0003",
+      "title": "Hidden Role",
+      "location": "Mumbai",
+      "isListed": false,
+      "jobUrl": "https://jobs.ashbyhq.com/northwinddata/7f3e0000-0003"
+    },
+    {
+      "id": "7f3e0000-0004",
+      "location": "Delhi",
+      "isListed": true
+    },
+    {
+      "title": "Reporting Analyst",
+      "location": "Noida",
+      "isListed": true,
+      "jobUrl": "https://jobs.ashbyhq.com/northwinddata/7f3e0000-0005/"
+    }
+  ]
+}

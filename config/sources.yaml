@@ -1,0 +1,57 @@
+# How JobHunter reads job sources (Phase 1). The Lead owns this file.
+# Hard rule 5 (polite crawling) and ADR-012 explain the http part.
+
+http:
+  # Who we are. The text names the tool, never a person.
+  user_agent: "JobHunterBot/0.1 (personal job search tool, self-hosted; polite crawler)"
+  robots_agent: JobHunterBot      # the name matched against robots.txt groups
+  min_gap_seconds: 2.0            # at most one request every 2 seconds per domain. The loader rejects less.
+  max_crawl_delay_seconds: 30     # a site that asks for a longer gap in robots.txt is skipped
+  timeout_seconds: 20
+  max_retries: 2                  # after 429, 5xx, a time-out or a network error
+  backoff_seconds: 2              # first wait; it doubles on each retry
+  max_backoff_seconds: 60         # longest single wait, also caps Retry-After
+  max_redirects: 5
+  max_response_mb: 5              # pages: a larger answer is too_large
+  max_feed_mb: 25                 # the Greenhouse, Lever and Ashby feeds only (at most 50)
+  cache_ttl_minutes: 60           # the same URL is not fetched again within this time
+  robots_cache_hours: 24
+  host_failure_limit: 3           # failures in a row for one domain before it is skipped for the run
+  extra_denied_domains: []        # added to the built-in list in sources/denylist.py, never replaces it
+
+careers_page:
+  max_job_pages_per_company: 15   # job pages opened from one careers page
+  max_pages_per_run: 400          # all careers-page requests in one run
+  min_text_chars: 400             # less visible text than this: the page needs a browser
+  job_link_patterns:              # regular expressions on the path of a link
+    - "/jobs?/"
+    - "/careers?/.+"
+    - "/openings?/"
+    - "/positions?/"
+    - "/vacanc(y|ies)/"
+    - "/requisitions?/"
+    - "/opportunit(y|ies)/"
+
+lists:
+  lever_page_size: 100
+  max_list_pages: 20
+
+jobs:
+  close_after_misses: 2           # a job is closed after 2 complete reads in a row without it
+  max_description_chars: 40000
+  source_priority: [greenhouse, lever, ashby, careers_page, manual]
+
+dedupe:
+  title_similarity: 92            # 0 to 100, on normalised titles; level words must also be equal
+  posted_window_days: 45
+
+run:
+  max_minutes: 120
+  stale_minutes: 15
+
+schedule:
+  enabled: true
+  daily_time: "07:30"
+  timezone: Asia/Kolkata
+  catch_up_on_start: true         # if the computer was off at run time, run once after start
+  startup_delay_seconds: 60

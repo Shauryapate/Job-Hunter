@@ -1,0 +1,39 @@
+{
+  "jobs": [
+    {
+      "id": 4001,
+      "internal_job_id": 9001,
+      "title": "  Data   Analyst ",
+      "updated_at": "2026-12-01T10:00:00-05:00",
+      "requisition_id": "R-77",
+      "location": {"name": "Bengaluru, India"},
+      "absolute_url": "https://boards.greenhouse.io/acmeanalytics/jobs/4001",
+      "content": "&lt;h2&gt;About the role&lt;/h2&gt;&lt;p&gt;Build dashboards &amp;amp; models for Acme&amp;nbsp;Analytics.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;li&gt;Python&lt;/li&gt;&lt;/ul&gt;",
+      "departments": [{"id": 1, "name": "Analytics", "child_ids": []}],
+      "offices": [{"id": 2, "name": "Bengaluru"}],
+      "metadata": null
+    },
+    {
+      "id": 4002,
+      "title": "Backend Engineer",
+      "location": {"name": "Remote - India"},
+      "absolute_url": "https://boards.greenhouse.io/acmeanalytics/jobs/4002",
+      "content": "&lt;p&gt;Work from anywhere in India.&lt;/p&gt;",
+      "departments": []
+    },
+    {
+      "id": 4003,
+      "title": "ML Engineer",
+      "location": {"name": "New York, NY"},
+      "absolute_url": "https://boards.greenhouse.io/acmeanalytics/jobs/4003",
+      "content": "",
+      "departments": [{"name": "Research"}, {"name": null}]
+    },
+    {
+      "id": 4004,
+      "title": "Broken entry without a link",
+      "location": {"name": "Pune"}
+    }
+  ],
+  "meta": {"total": 4}
+}

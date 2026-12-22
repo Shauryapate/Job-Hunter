@@ -1,0 +1,1829 @@
+# Watchlist seeds (Phase 1, master prompt 9.1). The Lead owns this file.
+# Gathered on 2026-12-13: each careers link or official job feed answered once (HTTP 200).
+# Every seed starts as "unverified" until a run checks it. In the app you can add, pause or
+# remove companies; a removed seed is never added back.
+# ats: greenhouse, lever and ashby are read through their official feeds (ats_token).
+# Other values are only notes: those companies are read from their careers page, or marked
+# "needs manual check" (ADR-005, ADR-012).
+
+companies:
+- name: Razorpay
+  slug: razorpay
+  careers_url: https://razorpay.com/careers/
+  ats: greenhouse
+  ats_token: razorpaysoftwareprivatelimited
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Sarvam AI
+  slug: sarvam-ai
+  careers_url: https://www.sarvam.ai/careers
+  ats: ashby
+  ats_token: sarvam
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  status: unverified
+- name: Composio
+  slug: composio
+  careers_url: https://jobs.ashbyhq.com/composio
+  ats: ashby
+  ats_token: composio
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Lyzr
+  slug: lyzr
+  careers_url: https://careers.lyzr.ai/
+  ats: ashby
+  ats_token: lyzr
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  status: unverified
+- name: SpotDraft
+  slug: spotdraft
+  careers_url: https://www.spotdraft.com/careers
+  ats: ashby
+  ats_token: spotdraft
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Mumbai
+  - Delhi
+  status: unverified
+- name: Observe.AI
+  slug: observe-ai
+  careers_url: https://www.observe.ai/careers
+  ats: greenhouse
+  ats_token: observeai
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  status: unverified
+- name: Glance
+  slug: glance
+  careers_url: https://glance.com/careers
+  ats: greenhouse
+  ats_token: glance
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Mumbai
+  status: unverified
+- name: InMobi
+  slug: inmobi
+  careers_url: https://www.inmobi.com/company/careers
+  ats: greenhouse
+  ats_token: inmobi
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Mumbai
+  status: unverified
+- name: Groww
+  slug: groww
+  careers_url: https://groww.in/careers
+  ats: greenhouse
+  ats_token: groww
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Sumo Logic
+  slug: sumo-logic
+  careers_url: https://www.sumologic.com/company/careers
+  ats: greenhouse
+  ats_token: sumologic
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Noida
+  status: unverified
+- name: Databricks
+  slug: databricks
+  careers_url: https://www.databricks.com/company/careers
+  ats: greenhouse
+  ats_token: databricks
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: MongoDB
+  slug: mongodb
+  careers_url: https://www.mongodb.com/company/careers
+  ats: greenhouse
+  ats_token: mongodb
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Gurgaon
+  - Pune
+  - Hyderabad
+  status: unverified
+- name: Stripe
+  slug: stripe
+  careers_url: https://stripe.com/in/careers
+  ats: greenhouse
+  ats_token: stripe
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Zscaler
+  slug: zscaler
+  careers_url: https://www.zscaler.com/careers
+  ats: greenhouse
+  ats_token: zscaler
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Pune
+  - Hyderabad
+  status: unverified
+- name: Elastic
+  slug: elastic
+  careers_url: https://www.elastic.co/careers
+  ats: greenhouse
+  ats_token: elastic
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Cloudflare
+  slug: cloudflare
+  careers_url: https://www.cloudflare.com/careers/
+  ats: greenhouse
+  ats_token: cloudflare
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Okta
+  slug: okta
+  careers_url: https://www.okta.com/company/careers/
+  ats: greenhouse
+  ats_token: okta
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: MindTickle
+  slug: mindtickle
+  careers_url: https://www.mindtickle.com/careers/
+  ats: lever
+  ats_token: mindtickle
+  ats_region: global
+  category: product
+  cities:
+  - Pune
+  status: unverified
+- name: CRED
+  slug: cred
+  careers_url: https://careers.cred.club/
+  ats: lever
+  ats_token: cred
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Paytm
+  slug: paytm
+  careers_url: https://paytm.com/careers
+  ats: lever
+  ats_token: paytm
+  ats_region: global
+  category: product
+  cities:
+  - Noida
+  - Bangalore
+  - Delhi
+  status: unverified
+- name: Fi Money
+  slug: fi-money
+  careers_url: https://fi.money/careers
+  ats: lever
+  ats_token: epifi
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Dream Sports (Dream11)
+  slug: dream-sports
+  careers_url: https://www.dreamsports.group/lifeatdreamsports
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Mumbai
+  status: unverified
+- name: Postman
+  slug: postman
+  careers_url: https://www.postman.com/company/careers/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Uniphore
+  slug: uniphore
+  careers_url: https://www.uniphore.com/careers/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  - Chennai
+  status: unverified
+- name: Sprinklr
+  slug: sprinklr
+  careers_url: https://www.sprinklr.com/careers/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Gurgaon
+  - Bangalore
+  status: unverified
+- name: Freshworks
+  slug: freshworks
+  careers_url: https://www.freshworks.com/company/careers/
+  ats: smartrecruiters
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Chennai
+  - Bangalore
+  - Hyderabad
+  status: unverified
+- name: Haptik
+  slug: haptik
+  careers_url: https://www.haptik.ai/careers
+  ats: freshteam
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Mumbai
+  status: unverified
+- name: Pine Labs
+  slug: pine-labs
+  careers_url: https://www.pinelabs.com/careers
+  ats: darwinbox
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Noida
+  - Bangalore
+  - Mumbai
+  status: unverified
+- name: CleverTap
+  slug: clevertap
+  careers_url: https://clevertap.com/careers/
+  ats: darwinbox
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Mumbai
+  - Bangalore
+  status: unverified
+- name: Perfios
+  slug: perfios
+  careers_url: https://perfios.ai/careers/
+  ats: darwinbox
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Unacademy
+  slug: unacademy
+  careers_url: https://unacademy.com/careers
+  ats: darwinbox
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Jupiter
+  slug: jupiter
+  careers_url: https://jupiter.money/careers/
+  ats: keka
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: upGrad
+  slug: upgrad
+  careers_url: https://www.upgrad.com/careers/
+  ats: phenom
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Mumbai
+  - Bangalore
+  status: unverified
+- name: PhonePe
+  slug: phonepe
+  careers_url: https://www.phonepe.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Pune
+  status: unverified
+- name: Gupshup
+  slug: gupshup
+  careers_url: https://www.gupshup.ai/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Hyderabad
+  status: unverified
+- name: Lenskart
+  slug: lenskart
+  careers_url: https://www.lenskart.com/careers-at-lenskart
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Delhi
+  - Gurgaon
+  - Bangalore
+  status: unverified
+- name: Urban Company
+  slug: urban-company
+  careers_url: https://careers.urbancompany.com/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Gurgaon
+  - Bangalore
+  status: unverified
+- name: Slice
+  slug: slice
+  careers_url: https://slice.bank.in/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Navi
+  slug: navi
+  careers_url: https://navi.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Chargebee
+  slug: chargebee
+  careers_url: https://www.chargebee.com/company/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Chennai
+  - Remote
+  status: unverified
+- name: MoEngage
+  slug: moengage
+  careers_url: https://www.moengage.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Whatfix
+  slug: whatfix
+  careers_url: https://whatfix.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Atlan
+  slug: atlan
+  careers_url: https://atlan.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: PromptQL (Hasura)
+  slug: hasura
+  careers_url: https://promptql.io/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Juspay
+  slug: juspay
+  careers_url: https://juspay.io/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Setu
+  slug: setu
+  careers_url: https://setu.co/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Cashfree Payments
+  slug: cashfree
+  careers_url: https://www.cashfree.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Khatabook
+  slug: khatabook
+  careers_url: https://khatabook.com/hiring/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Innovaccer
+  slug: innovaccer
+  careers_url: https://innovaccer.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Noida
+  - Bangalore
+  status: unverified
+- name: Swiggy
+  slug: swiggy
+  careers_url: https://careers.swiggy.com/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: ShareChat
+  slug: sharechat
+  careers_url: https://sharechat.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Gnani.ai
+  slug: gnani-ai
+  careers_url: https://www.gnani.ai/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  status: unverified
+- name: Neysa
+  slug: neysa
+  careers_url: https://neysa.ai/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Mumbai
+  - Bangalore
+  status: unverified
+- name: CoRover
+  slug: corover
+  careers_url: https://corover.ai/company/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  status: unverified
+- name: Vahan
+  slug: vahan
+  careers_url: https://www.vahan.ai/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Bangalore
+  status: unverified
+- name: Scaler
+  slug: scaler
+  careers_url: https://www.scaler.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  status: unverified
+- name: Zoho
+  slug: zoho
+  careers_url: https://www.zoho.com/careers/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Chennai
+  - Coimbatore
+  - Kochi
+  status: unverified
+- name: Acko
+  slug: acko
+  careers_url: https://www.acko.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Bangalore
+  - Mumbai
+  status: unverified
+- name: BharatPe
+  slug: bharatpe
+  careers_url: https://bharatpe.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Delhi
+  - Bangalore
+  status: unverified
+- name: Spinny
+  slug: spinny
+  careers_url: https://www.spinny.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: product
+  cities:
+  - Gurgaon
+  status: unverified
+- name: Fractal Analytics
+  slug: fractal-analytics
+  careers_url: https://fractal.ai/careers/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  - Mumbai
+  - Gurgaon
+  - Pune
+  - Chennai
+  - Hyderabad
+  status: unverified
+- name: Tiger Analytics
+  slug: tiger-analytics
+  careers_url: https://www.tigeranalytics.com/careers/
+  ats: workable
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Chennai
+  - Bangalore
+  - Hyderabad
+  - Pune
+  - Mumbai
+  - Gurgaon
+  status: unverified
+- name: Mu Sigma
+  slug: mu-sigma
+  careers_url: https://www.mu-sigma.com/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  - Chennai
+  status: unverified
+- name: Tredence
+  slug: tredence
+  careers_url: https://www.tredence.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  - Chennai
+  - Pune
+  - Gurgaon
+  - Delhi
+  status: unverified
+- name: Thoughtworks
+  slug: thoughtworks
+  careers_url: https://www.thoughtworks.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Pune
+  - Bangalore
+  - Hyderabad
+  - Chennai
+  - Gurgaon
+  - Mumbai
+  status: unverified
+- name: Sigmoid
+  slug: sigmoid
+  careers_url: https://www.sigmoid.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  - Pune
+  - Hyderabad
+  status: unverified
+- name: Quantiphi
+  slug: quantiphi
+  careers_url: https://quantiphi.com/careers/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Mumbai
+  - Bangalore
+  - Trivandrum
+  - Ahmedabad
+  status: unverified
+- name: Course5 Intelligence (C5i)
+  slug: course5-c5i
+  careers_url: https://www.c5i.ai/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  - Hyderabad
+  status: unverified
+- name: Affine
+  slug: affine
+  careers_url: https://affine.ai/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  status: unverified
+- name: ZS Associates
+  slug: zs-associates
+  careers_url: https://www.zs.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Pune
+  - Bangalore
+  - Gurgaon
+  status: unverified
+- name: Evalueserve
+  slug: evalueserve
+  careers_url: https://www.evalueserve.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Gurgaon
+  - Bangalore
+  - Noida
+  - Pune
+  status: unverified
+- name: EXL Service
+  slug: exl-service
+  careers_url: https://www.exlservice.com/careers
+  ats: oracle
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Noida
+  - Gurgaon
+  - Pune
+  - Bangalore
+  - Chennai
+  - Jaipur
+  status: unverified
+- name: WNS
+  slug: wns
+  careers_url: https://www.wns.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Mumbai
+  - Pune
+  - Gurgaon
+  - Chennai
+  - Bangalore
+  status: unverified
+- name: Gramener
+  slug: gramener
+  careers_url: https://gramener.com/careers/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Hyderabad
+  - Bangalore
+  status: unverified
+- name: MathCo
+  slug: mathco
+  careers_url: https://mathco.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Bangalore
+  - Chennai
+  status: unverified
+- name: Indium Software
+  slug: indium-software
+  careers_url: https://www.indium.tech/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Chennai
+  - Bangalore
+  - Hyderabad
+  status: unverified
+- name: Genpact
+  slug: genpact
+  careers_url: https://www.genpact.com/careers
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Bangalore
+  - Hyderabad
+  - Gurgaon
+  - Noida
+  - Pune
+  - Kolkata
+  - Chennai
+  - Jaipur
+  status: unverified
+- name: Walmart Global Tech
+  slug: walmart-global-tech
+  careers_url: https://careers.walmart.com/global-tech
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Chennai
+  status: unverified
+- name: Target in India
+  slug: target-india
+  careers_url: https://india.target.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  status: unverified
+- name: JPMorgan Chase
+  slug: jpmorgan-chase
+  careers_url: https://www.jpmorganchase.com/careers
+  ats: oracle
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Mumbai
+  - Bangalore
+  - Hyderabad
+  status: unverified
+- name: Mastercard
+  slug: mastercard
+  careers_url: https://careers.mastercard.com/us/en
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Gurgaon
+  - Mumbai
+  status: unverified
+- name: Visa
+  slug: visa
+  careers_url: https://corporate.visa.com/en/jobs/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Mumbai
+  status: unverified
+- name: Wells Fargo
+  slug: wells-fargo
+  careers_url: https://www.wellsfargojobs.com/en/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Hyderabad
+  - Bangalore
+  status: unverified
+- name: Barclays
+  slug: barclays
+  careers_url: https://search.jobs.barclays/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Mumbai
+  - Chennai
+  - Noida
+  status: unverified
+- name: HSBC
+  slug: hsbc
+  careers_url: https://www.hsbc.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Hyderabad
+  - Bangalore
+  - Mumbai
+  - Kolkata
+  status: unverified
+- name: Deutsche Bank
+  slug: deutsche-bank
+  careers_url: https://careers.db.com/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Bangalore
+  - Mumbai
+  status: unverified
+- name: Fidelity Investments
+  slug: fidelity-investments
+  careers_url: https://jobs.fidelity.com/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Chennai
+  status: unverified
+- name: Citi
+  slug: citi
+  careers_url: https://jobs.citi.com/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Mumbai
+  - Chennai
+  - Gurgaon
+  status: unverified
+- name: Lowe's India
+  slug: lowes-india
+  careers_url: https://talent.lowes.com/us/en
+  ats: phenom
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  status: unverified
+- name: Intuit
+  slug: intuit
+  careers_url: https://www.intuit.com/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  status: unverified
+- name: Adobe
+  slug: adobe
+  careers_url: https://careers.adobe.com/us/en
+  ats: phenom
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Noida
+  status: unverified
+- name: Atlassian
+  slug: atlassian
+  careers_url: https://www.atlassian.com/company/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Thomson Reuters
+  slug: thomson-reuters
+  careers_url: https://careers.thomsonreuters.com/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Hyderabad
+  status: unverified
+- name: Philips India
+  slug: philips-india
+  careers_url: https://www.careers.philips.com/
+  ats: phenom
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Pune
+  - Chennai
+  status: unverified
+- name: Optum (UnitedHealth Group)
+  slug: optum
+  careers_url: https://careers.unitedhealthgroup.com/
+  ats: phenom
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Hyderabad
+  - Bangalore
+  - Gurgaon
+  - Noida
+  - Chennai
+  status: unverified
+- name: Expedia Group
+  slug: expedia-group
+  careers_url: https://careers.expediagroup.com/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Gurgaon
+  - Bangalore
+  status: unverified
+- name: PayPal
+  slug: paypal
+  careers_url: https://careers.pypl.com/home/
+  ats: eightfold
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Chennai
+  status: unverified
+- name: Twilio
+  slug: twilio
+  careers_url: https://jobs.twilio.com/careers
+  ats: greenhouse
+  ats_token: twilio
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Dataiku
+  slug: dataiku
+  careers_url: https://www.dataiku.com/company/careers
+  ats: greenhouse
+  ats_token: dataiku
+  ats_region: global
+  category: gcc
+  cities:
+  - Remote
+  status: unverified
+- name: Coinbase
+  slug: coinbase
+  careers_url: https://www.coinbase.com/careers
+  ats: greenhouse
+  ats_token: coinbase
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Pinterest
+  slug: pinterest
+  careers_url: https://www.pinterestcareers.com/
+  ats: greenhouse
+  ats_token: pinterest
+  ats_region: global
+  category: gcc
+  cities:
+  - Remote
+  status: unverified
+- name: Airbnb
+  slug: airbnb
+  careers_url: https://careers.airbnb.com/
+  ats: greenhouse
+  ats_token: airbnb
+  ats_region: global
+  category: gcc
+  cities:
+  - Remote
+  status: unverified
+- name: Samsara
+  slug: samsara
+  careers_url: https://www.samsara.com/company/careers
+  ats: greenhouse
+  ats_token: samsara
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Commvault
+  slug: commvault
+  careers_url: https://www.commvault.com/careers
+  ats: greenhouse
+  ats_token: commvault
+  ats_region: global
+  category: gcc
+  cities:
+  - Hyderabad
+  - Pune
+  status: unverified
+- name: Fivetran
+  slug: fivetran
+  careers_url: https://www.fivetran.com/careers
+  ats: greenhouse
+  ats_token: fivetran
+  ats_region: global
+  category: gcc
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: Snowflake
+  slug: snowflake
+  careers_url: https://careers.snowflake.com/
+  ats: ashby
+  ats_token: snowflake
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Bangalore
+  status: unverified
+- name: OpenAI
+  slug: openai
+  careers_url: https://openai.com/careers/
+  ats: ashby
+  ats_token: openai
+  ats_region: global
+  category: ai_startup
+  cities:
+  - Remote
+  status: unverified
+- name: NielsenIQ
+  slug: nielseniq
+  careers_url: https://nielseniq.com/global/en/careers/
+  ats: smartrecruiters
+  ats_token: null
+  ats_region: global
+  category: analytics
+  cities:
+  - Pune
+  - Bangalore
+  - Chennai
+  - Gurgaon
+  - Mumbai
+  status: unverified
+- name: Publicis Sapient
+  slug: publicis-sapient
+  careers_url: https://www.publicissapient.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Bangalore
+  - Gurgaon
+  - Noida
+  - Pune
+  status: unverified
+- name: Verisk
+  slug: verisk
+  careers_url: https://www.verisk.com/careers/
+  ats: oracle
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Hyderabad
+  - Bangalore
+  - Noida
+  status: unverified
+- name: KPMG India
+  slug: kpmg-india
+  careers_url: https://kpmg.com/in/en/careers.html
+  ats: oracle
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Mumbai
+  - Bangalore
+  - Gurgaon
+  - Pune
+  - Hyderabad
+  status: unverified
+- name: Deloitte India
+  slug: deloitte-india
+  careers_url: https://www.deloitte.com/in/en/careers.html
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Mumbai
+  - Bangalore
+  - Hyderabad
+  - Pune
+  - Gurgaon
+  - Chennai
+  status: unverified
+- name: EY India
+  slug: ey-india
+  careers_url: https://www.ey.com/en_in/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Bangalore
+  - Mumbai
+  - Gurgaon
+  - Kolkata
+  - Chennai
+  - Pune
+  status: unverified
+- name: BCG
+  slug: bcg
+  careers_url: https://careers.bcg.com/global/en/
+  ats: eightfold
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Mumbai
+  - Bangalore
+  - Delhi
+  - Gurgaon
+  status: unverified
+- name: Mphasis
+  slug: mphasis
+  careers_url: https://www.mphasis.com/home/careers.html
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: consulting
+  cities:
+  - Bangalore
+  - Pune
+  - Chennai
+  - Mumbai
+  status: unverified
+- name: SLB
+  slug: slb
+  careers_url: https://www.slb.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gcc
+  cities:
+  - Pune
+  - Mumbai
+  status: unverified
+- name: GitLab
+  slug: gitlab
+  careers_url: https://about.gitlab.com/jobs/
+  ats: greenhouse
+  ats_token: gitlab
+  ats_region: global
+  category: remote_first
+  cities:
+  - Bangalore
+  - Mumbai
+  - Remote
+  status: unverified
+- name: Zapier
+  slug: zapier
+  careers_url: https://zapier.com/jobs
+  ats: ashby
+  ats_token: zapier
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Mozilla
+  slug: mozilla
+  careers_url: https://www.mozilla.org/en-US/careers/
+  ats: greenhouse
+  ats_token: mozilla
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Canonical
+  slug: canonical
+  careers_url: https://canonical.com/careers
+  ats: greenhouse
+  ats_token: canonical
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Grafana Labs
+  slug: grafana-labs
+  careers_url: https://grafana.com/careers/
+  ats: greenhouse
+  ats_token: grafanalabs
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Sourcegraph
+  slug: sourcegraph
+  careers_url: https://sourcegraph.com/jobs
+  ats: greenhouse
+  ats_token: sourcegraph91
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Airbyte
+  slug: airbyte
+  careers_url: https://airbyte.com/company/careers
+  ats: ashby
+  ats_token: airbyte
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: dbt Labs
+  slug: dbt-labs
+  careers_url: https://www.getdbt.com/about-us/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Hugging Face
+  slug: hugging-face
+  careers_url: https://apply.workable.com/huggingface/
+  ats: workable
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Datadog
+  slug: datadog
+  careers_url: https://careers.datadoghq.com/
+  ats: greenhouse
+  ats_token: datadog
+  ats_region: global
+  category: remote_first
+  cities:
+  - Bangalore
+  - Mumbai
+  - Remote
+  status: unverified
+- name: Discord
+  slug: discord
+  careers_url: https://discord.com/careers
+  ats: greenhouse
+  ats_token: discord
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Airtable
+  slug: airtable
+  careers_url: https://airtable.com/careers
+  ats: greenhouse
+  ats_token: airtable
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Notion
+  slug: notion
+  careers_url: https://www.notion.com/careers
+  ats: ashby
+  ats_token: notion
+  ats_region: global
+  category: remote_first
+  cities:
+  - Hyderabad
+  - Remote
+  status: unverified
+- name: Figma
+  slug: figma
+  careers_url: https://www.figma.com/careers/
+  ats: greenhouse
+  ats_token: figma
+  ats_region: global
+  category: remote_first
+  cities:
+  - Bangalore
+  status: unverified
+- name: Vercel
+  slug: vercel
+  careers_url: https://vercel.com/careers
+  ats: greenhouse
+  ats_token: vercel
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Supabase
+  slug: supabase
+  careers_url: https://supabase.com/careers
+  ats: ashby
+  ats_token: supabase
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: PostHog
+  slug: posthog
+  careers_url: https://posthog.com/careers
+  ats: ashby
+  ats_token: posthog
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Sentry
+  slug: sentry
+  careers_url: https://sentry.io/careers/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Scale AI
+  slug: scale-ai
+  careers_url: https://scale.com/careers
+  ats: greenhouse
+  ats_token: scaleai
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Anthropic
+  slug: anthropic
+  careers_url: https://www.anthropic.com/careers
+  ats: greenhouse
+  ats_token: anthropic
+  ats_region: global
+  category: remote_first
+  cities:
+  - Bangalore
+  - Mumbai
+  - Remote
+  status: unverified
+- name: Cohere
+  slug: cohere
+  careers_url: https://cohere.com/careers
+  ats: ashby
+  ats_token: cohere
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Mistral AI
+  slug: mistral-ai
+  careers_url: https://mistral.ai/careers/
+  ats: ashby
+  ats_token: mistral.ai
+  ats_region: global
+  category: remote_first
+  cities:
+  - Mumbai
+  - Delhi
+  - Remote
+  status: unverified
+- name: Perplexity
+  slug: perplexity
+  careers_url: https://www.perplexity.ai/hub/careers
+  ats: ashby
+  ats_token: perplexity
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Glean
+  slug: glean
+  careers_url: https://www.glean.com/careers
+  ats: greenhouse
+  ats_token: gleanwork
+  ats_region: global
+  category: remote_first
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: ClickHouse
+  slug: clickhouse
+  careers_url: https://clickhouse.com/company/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Temporal
+  slug: temporal
+  careers_url: https://temporal.io/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: Rippling
+  slug: rippling
+  careers_url: https://www.rippling.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Bangalore
+  - Remote
+  status: unverified
+- name: BrowserStack
+  slug: browserstack
+  careers_url: https://www.browserstack.com/careers
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: remote_first
+  cities:
+  - Mumbai
+  - Remote
+  status: unverified
+- name: Netlify
+  slug: netlify
+  careers_url: https://www.netlify.com/careers/
+  ats: greenhouse
+  ats_token: netlify
+  ats_region: global
+  category: remote_first
+  cities:
+  - Remote
+  status: unverified
+- name: InCred
+  slug: incred
+  careers_url: https://incred.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gift_city_fintech
+  cities:
+  - Mumbai
+  - GIFT City
+  status: unverified
+- name: Kotak Mahindra Bank
+  slug: kotak-mahindra-bank
+  careers_url: https://www.kotak.bank.in/en/about-us/careers.html
+  ats: oracle
+  ats_token: null
+  ats_region: global
+  category: gift_city_fintech
+  cities:
+  - Mumbai
+  - GIFT City
+  status: unverified
+- name: Standard Chartered
+  slug: standard-chartered
+  careers_url: https://www.sc.com/en/global-careers/experienced-hire/
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gift_city_fintech
+  cities:
+  - GIFT City
+  - Chennai
+  - Bangalore
+  status: unverified
+- name: Aditya Birla Capital
+  slug: aditya-birla-capital
+  careers_url: https://www.adityabirlacapital.com/careers
+  ats: unknown
+  ats_token: null
+  ats_region: global
+  category: gift_city_fintech
+  cities:
+  - Mumbai
+  - GIFT City
+  status: unverified
+- name: Fidelity International
+  slug: fidelity-international
+  careers_url: https://careers.fidelityinternational.com/
+  ats: workday
+  ats_token: null
+  ats_region: global
+  category: gift_city_fintech
+  cities:
+  - Gurgaon
+  - Bangalore
+  - GIFT City
+  status: unverified
+- name: Simform
+  slug: simform
+  careers_url: https://www.simform.com/careers/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Openxcell
+  slug: openxcell
+  careers_url: https://www.openxcell.com/company/career-and-culture
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Radixweb
+  slug: radixweb
+  careers_url: https://radixweb.com/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Crest Data
+  slug: crest-data
+  careers_url: https://www.crestdata.ai/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  - Pune
+  status: unverified
+- name: BrainerHub Solutions
+  slug: brainerhub-solutions
+  careers_url: https://www.brainerhub.com/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Space-O Technologies
+  slug: space-o-technologies
+  careers_url: https://www.spaceotechnologies.com/careers/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: MindInventory
+  slug: mindinventory
+  careers_url: https://www.mindinventory.com/careers/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Rapidops
+  slug: rapidops
+  careers_url: https://www.rapidops.com/careers/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Azilen Technologies
+  slug: azilen-technologies
+  careers_url: https://www.azilen.com/career/
+  ats: zoho
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Inexture Solutions
+  slug: inexture-solutions
+  careers_url: https://www.inexture.com/career/
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Rishabh Software
+  slug: rishabh-software
+  careers_url: https://www.rishabhsoft.com/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Vadodara
+  - Ahmedabad
+  status: unverified
+- name: Maruti Techlabs
+  slug: maruti-techlabs
+  careers_url: https://marutitech.com/careers/
+  ats: keka
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: Tridhya Tech
+  slug: tridhya-tech
+  careers_url: https://www.tridhyatech.com/careers/
+  ats: keka
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Ahmedabad
+  status: unverified
+- name: L and T Technology Services
+  slug: l-and-t-technology-services
+  careers_url: https://www.ltts.com/careers
+  ats: own_site
+  ats_token: null
+  ats_region: global
+  category: gujarat_tech
+  cities:
+  - Vadodara
+  - Bangalore
+  - Pune
+  status: unverified

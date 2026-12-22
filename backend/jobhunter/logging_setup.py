@@ -75,15 +75,33 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
+# uvicorn's own loggers do not propagate to the root, so each gets the JSON handler itself.
+UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+# At DEBUG, httpcore logs request headers (API keys), so these stay at WARNING.
+QUIET_LOGGERS = ("httpx", "httpcore")
+
+
+def _attach(logger: logging.Logger, handler: logging.Handler) -> None:
+    """Replace the handlers set up earlier by JobHunter (or uvicorn) with handler."""
+    for existing in list(logger.handlers):
+        if getattr(existing, "_jobhunter", False) or logger is not logging.getLogger():
+            logger.removeHandler(existing)
+    logger.addHandler(handler)
+
+
 def setup_logging(level: str = "INFO") -> None:
-    """Send JSON log lines to stdout. Safe to call more than once."""
+    """Send JSON log lines to stdout, with emails and phone numbers masked. Safe to call more
+    than once. Covers the root logger and uvicorn's own loggers."""
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter())
     handler.addFilter(RedactingFilter())
-    root = logging.getLogger()
-    for existing in list(root.handlers):
-        if getattr(existing, "_jobhunter", False):
-            root.removeHandler(existing)
     handler._jobhunter = True  # type: ignore[attr-defined]
-    root.addHandler(handler)
+    root = logging.getLogger()
+    _attach(root, handler)
     root.setLevel(level.upper())
+    for name in UVICORN_LOGGERS:
+        uvicorn_logger = logging.getLogger(name)
+        _attach(uvicorn_logger, handler)
+        uvicorn_logger.propagate = False
+    for name in QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)

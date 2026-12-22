@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "./api/client";
 import App from "./App";
-import { makeStatus } from "./test/fixtures";
+import { makeMeta, makeRunDetail, makeStatus } from "./test/fixtures";
 
 vi.mock("./api/client");
 const api = vi.mocked(client);
@@ -26,19 +26,35 @@ function renderAt(path: string) {
 describe("navigation", () => {
   const placeholders: [string, string, string][] = [
     ["/", "Today", "Phase 2"],
-    ["/jobs", "Jobs", "Phase 1"],
-    ["/jobs/42", "Job detail", "Phase 2"],
     ["/tracker", "Tracker", "Phase 4"],
-    ["/companies", "Companies", "Phase 1"],
     ["/analytics", "Analytics", "Phase 5"],
     ["/coach", "Coach", "Phase 6"],
-    ["/runs", "Runs", "Phase 1"],
   ];
 
   it.each(placeholders)("%s shows the %s placeholder", (path, name, phase) => {
     renderAt(path);
     expect(screen.getByRole("heading", { level: 1, name })).toBeInTheDocument();
     expect(screen.getByText(`Coming in ${phase}`)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["/jobs", "Jobs"],
+    ["/companies", "Companies"],
+    ["/runs", "Runs"],
+  ])("%s renders the %s page", async (path, name) => {
+    api.listJobs.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 25 });
+    api.getMeta.mockResolvedValue(makeMeta());
+    api.listCompanies.mockResolvedValue([]);
+    api.listRuns.mockResolvedValue([]);
+    renderAt(path);
+    expect(screen.getByRole("heading", { level: 1, name })).toBeInTheDocument();
+    await screen.findByText(/No (jobs|companies|runs)/);
+  });
+
+  it("/runs/:id renders the run page", async () => {
+    api.getRun.mockResolvedValue(makeRunDetail());
+    renderAt("/runs/11");
+    expect(await screen.findByRole("heading", { level: 1, name: "Run 11" })).toBeInTheDocument();
   });
 
   it("/resume renders the Resume page", async () => {
