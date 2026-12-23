@@ -1,15 +1,18 @@
 import type {
   CompanyOut,
+  DecisionOut,
   FactsBank,
   JobDetailOut,
   JobOut,
   JobPage,
   MetaOut,
+  QueueItemOut,
   ResumeOut,
   RunCounts,
   RunDetailOut,
   RunOut,
   StatusOut,
+  TodayQueueOut,
 } from "../api/types";
 
 export function makeFacts(): FactsBank {
@@ -144,6 +147,36 @@ export function makeJob(overrides: Partial<JobOut> = {}): JobOut {
     status: "open",
     closed_at: null,
     source_kinds: ["greenhouse"],
+    decision: null,
+    tracker_status: null,
+    decided_at: null,
+    ...overrides,
+  };
+}
+
+export function makeQueueItem(overrides: Partial<QueueItemOut> = {}): QueueItemOut {
+  return {
+    ...makeJob(),
+    snippet: "We are looking for a data scientist to build forecasting models…",
+    match: null,
+    ...overrides,
+  };
+}
+
+export function makeTodayQueue(
+  items: QueueItemOut[],
+  overrides: Partial<TodayQueueOut> = {},
+): TodayQueueOut {
+  return { items, left: items.length, saved: 0, open_jobs: items.length, ...overrides };
+}
+
+export function makeDecision(overrides: Partial<DecisionOut> = {}): DecisionOut {
+  return {
+    job_id: 7,
+    decision: "keep",
+    tracker_status: "saved",
+    decided_at: "2026-12-20T04:00:00Z",
+    left: 0,
     ...overrides,
   };
 }

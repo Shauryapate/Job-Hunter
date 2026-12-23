@@ -1,0 +1,456 @@
+/* Hallmark · page styles for / and /saved · system and stamp in index.css */
+/* Today and Saved. Plain CSS, tokens only. */
+
+/* ---------- Today: layout ---------- */
+.pg-today .today-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xl);
+  align-items: start;
+}
+.pg-today .today-queue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 44rem;
+  min-width: 0;
+}
+.pg-today .today-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+.pg-today .today-saved-count {
+  margin-left: var(--space-3xs);
+  padding-left: var(--space-xs);
+  border-left: 1px solid var(--color-rule-2);
+  font-weight: 600;
+}
+.pg-today .today-end:focus-visible {
+  outline-offset: 4px;
+}
+
+/* ---------- Today: the card ---------- */
+.pg-today .today-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.pg-today .today-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  touch-action: pan-y;
+  animation: hm-fade-in var(--dur-micro) var(--ease-out);
+  transition:
+    transform 150ms var(--ease-out),
+    opacity 150ms var(--ease-out);
+}
+.pg-today .today-card[data-enter="keep"] {
+  animation: today-return-keep 180ms var(--ease-out);
+}
+.pg-today .today-card[data-enter="skip"] {
+  animation: today-return-skip 180ms var(--ease-out);
+}
+.pg-today .today-card[data-leaving] {
+  pointer-events: none;
+  animation-duration: 180ms;
+  animation-timing-function: var(--ease-in);
+  animation-fill-mode: forwards;
+}
+.pg-today .today-card[data-leaving="keep"] {
+  animation-name: today-exit-keep;
+}
+.pg-today .today-card[data-leaving="skip"] {
+  animation-name: today-exit-skip;
+}
+.pg-today .today-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  min-height: 22px;
+}
+.pg-today .today-match {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  line-height: 1.2;
+}
+.pg-today .today-match-num {
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+.pg-today .today-title {
+  max-width: 40ch;
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.pg-today .today-title-link {
+  color: var(--color-ink);
+  text-decoration: none;
+  text-decoration-color: var(--color-accent);
+}
+@media (hover: hover) {
+  .pg-today .today-title-link:hover {
+    text-decoration: underline;
+  }
+}
+.pg-today .today-company {
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.pg-today .today-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-sm) var(--space-md);
+  margin: var(--space-2xs) 0;
+  padding: var(--space-sm) 0;
+  border-block: 1px solid var(--color-rule);
+}
+.pg-today .today-facts > div {
+  min-width: 0;
+}
+.pg-today .today-facts dt {
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+.pg-today .today-facts dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.pg-today .today-workplace {
+  display: inline-block;
+}
+.pg-today .today-workplace::first-letter {
+  text-transform: uppercase;
+}
+.pg-today .today-snippet {
+  max-width: 65ch;
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.pg-today .today-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-lg);
+}
+.pg-today .today-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: var(--hit);
+  font-size: var(--text-md);
+}
+.pg-today .today-links .link-icon {
+  margin: 0;
+}
+
+/* the word that shows on the edge a swiped card moves toward */
+.pg-today .today-edge {
+  position: absolute;
+  top: var(--space-md);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+}
+.pg-today .today-edge-keep {
+  right: var(--space-md);
+}
+.pg-today .today-edge-skip {
+  left: var(--space-md);
+}
+.pg-today .today-card[data-drag="keep"] .today-edge-keep,
+.pg-today .today-card[data-drag="skip"] .today-edge-skip {
+  opacity: 1;
+}
+
+/* ---------- Today: keys and hints ---------- */
+.pg-today .today-keys {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.pg-today .today-key {
+  min-width: 8rem;
+  gap: var(--space-sm);
+}
+.pg-today .today-hint {
+  color: var(--color-muted);
+  font-size: var(--text-label);
+}
+.pg-today .today-hint kbd {
+  margin-inline: var(--space-2xs) var(--space-xs);
+}
+.pg-today .today-hint-touch {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .pg-today .today-hint-touch {
+    display: block;
+  }
+  .pg-today .today-hint-keys {
+    display: none;
+  }
+}
+
+/* ---------- Today: up next ---------- */
+.pg-today .today-next {
+  display: none;
+}
+.pg-today .today-next ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-today .today-next li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--space-sm);
+  color: var(--color-ink-2);
+  font-size: var(--text-label);
+}
+.pg-today .today-next-tier {
+  font-size: var(--text-label);
+}
+.pg-today .today-next-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pg-today .today-next-title {
+  color: var(--color-ink);
+  font-size: var(--text-ui);
+}
+
+/* ---------- Today: loading shape ---------- */
+.pg-today .today-skel {
+  display: grid;
+  gap: var(--space-sm);
+  width: 100%;
+  max-width: 44rem;
+  padding: var(--space-lg);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+}
+.pg-today .today-skel .skel-tag {
+  width: 4rem;
+  height: 22px;
+}
+.pg-today .today-skel .skel-title {
+  width: 80%;
+  height: 22px;
+}
+.pg-today .today-skel .skel-company {
+  width: 45%;
+  height: 16px;
+}
+.pg-today .today-skel .skel-short {
+  width: 45%;
+}
+.pg-today .today-skel .skel-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: var(--space-sm);
+  padding-block: var(--space-sm);
+}
+.pg-today .today-skel .skel-keys {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-sm);
+}
+.pg-today .today-skel .skel-keys > .skel {
+  width: 8rem;
+  height: var(--control-h);
+}
+
+@keyframes today-exit-keep {
+  from {
+    opacity: 1;
+    transform: translateX(var(--from, 0px));
+  }
+  to {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+@keyframes today-exit-skip {
+  from {
+    opacity: 1;
+    transform: translateX(var(--from, 0px));
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+@keyframes today-return-keep {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes today-return-skip {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (min-width: 60rem) {
+  .pg-today .today-layout {
+    grid-template-columns: minmax(0, 44rem) 15rem;
+  }
+  .pg-today .today-queue {
+    max-width: none;
+  }
+  .pg-today .today-card {
+    max-width: 44rem;
+  }
+  .pg-today .today-keys {
+    max-width: 44rem;
+  }
+  .pg-today .today-next {
+    display: block;
+    padding-top: var(--space-xs);
+  }
+}
+@media (max-width: 59.99rem) {
+  .pg-today .today-card {
+    padding: var(--space-md);
+  }
+  .pg-today .today-keys .today-key {
+    flex: 1 1 0;
+    min-height: 48px;
+    min-width: 0;
+  }
+  .pg-today .today-hint-keys {
+    display: none;
+  }
+}
+
+/* ---------- Saved ---------- */
+.pg-saved .saved-ledger-head,
+.pg-saved .saved-ledger > li {
+  --cols: 3.5rem minmax(0, 1fr) minmax(0, 10rem) 7rem 7rem;
+}
+.pg-saved .saved-ledger > li {
+  align-items: center;
+}
+.pg-saved .saved-ledger-head {
+  display: grid;
+}
+.pg-saved .saved-job {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+.pg-saved .saved-job-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  min-width: 0;
+}
+.pg-saved .saved-title {
+  overflow-wrap: anywhere;
+}
+.pg-saved .saved-company {
+  color: var(--color-ink-2);
+  font-size: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+.pg-saved .saved-cell {
+  min-width: 0;
+  color: var(--color-ink-2);
+  font-size: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+.pg-saved .saved-remove {
+  position: relative;
+  z-index: var(--z-base);
+  justify-self: end;
+}
+.pg-saved .saved-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+  color: var(--color-muted);
+  font-size: var(--text-label);
+}
+.pg-saved .saved-pager > div {
+  display: flex;
+  gap: var(--space-xs);
+}
+.pg-saved .saved-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.pg-saved .saved-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+}
+
+@media (max-width: 59.99rem) {
+  .pg-saved .saved-ledger-head {
+    display: none;
+  }
+  .pg-saved .saved-ledger > li {
+    --cols: minmax(0, 1fr);
+    row-gap: var(--space-2xs);
+    align-items: start;
+  }
+  .pg-saved .saved-ledger > li > span:empty {
+    display: none;
+  }
+  .pg-saved .saved-remove {
+    justify-self: start;
+    margin-left: calc(var(--space-sm) * -1);
+    min-height: var(--hit);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pg-today .today-card,
+  .pg-today .today-card[data-enter],
+  .pg-today .today-card[data-leaving] {
+    animation: none;
+    transition: none;
+  }
+}

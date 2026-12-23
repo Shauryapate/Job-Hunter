@@ -1,0 +1,317 @@
+/* Hallmark · page styles for /companies · system and stamp in index.css */
+/* Companies: a watchlist table with an inline toolbar. Tokens only. Narrow layouts follow the table's own width. */
+
+.co-page {
+  padding-bottom: var(--space-lg);
+}
+
+/* ---------- title row and add panel ---------- */
+.co-add > summary {
+  cursor: pointer;
+}
+.co-add-form {
+  margin-top: var(--space-md);
+}
+.co-add-grid {
+  display: grid;
+  gap: var(--space-sm);
+}
+.co-add-submit {
+  min-width: 9.5rem;
+  justify-content: center;
+}
+.co-add .field-msg {
+  min-height: 1lh;
+}
+@media (min-width: 60rem) {
+  .co-add-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+    align-items: end;
+    column-gap: var(--space-md);
+  }
+}
+
+/* ---------- toolbar ---------- */
+.co-toolbar {
+  margin-bottom: var(--space-sm);
+}
+.co-search {
+  display: flex;
+  flex: 1 1 100%;
+  gap: var(--space-xs);
+  max-width: 28rem;
+}
+.co-search .input-search {
+  flex: 1 1 auto;
+}
+.co-toolbar .field {
+  flex: 1 1 calc(50% - var(--space-sm));
+  min-width: 11.5rem;
+}
+@media (min-width: 60rem) {
+  .co-search {
+    flex: 0 1 28rem;
+  }
+  .co-toolbar .field {
+    flex: 0 0 11.5rem;
+  }
+}
+
+/* ---------- results line ---------- */
+.co-results {
+  min-height: 1.5rem;
+  margin-bottom: var(--space-xs);
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+.co-results p {
+  margin: 0;
+}
+.co-page > .alert,
+.co-page > .empty {
+  margin-bottom: var(--space-md);
+}
+
+/* ---------- skeleton ---------- */
+.co-skel-row {
+  display: grid;
+  gap: var(--space-xs);
+  padding-block: var(--space-sm);
+  border-bottom: 1px solid var(--color-rule);
+}
+.co-skel-short {
+  width: 6rem;
+}
+
+/* ---------- table, wide layout ---------- */
+.co-acts-head > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.co-table thead th {
+  width: auto;
+}
+.co-table thead th:nth-child(2) {
+  width: 6.5rem;
+}
+.co-table thead th:nth-child(3) {
+  width: 14.5rem;
+}
+.co-table thead th:nth-child(4) {
+  width: 5rem;
+}
+.co-table tbody td {
+  vertical-align: top;
+  padding-block: var(--space-sm);
+}
+.co-body.has-extra > .co-main > td {
+  border-bottom: 0;
+}
+.co-name-cell {
+  min-width: 14rem;
+}
+.co-name {
+  font-weight: 500;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.co-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-xs);
+  margin-top: var(--space-3xs);
+  font-size: var(--text-label);
+}
+.co-none {
+  color: var(--color-muted);
+}
+.co-watch .status-slate {
+  color: var(--color-ink-2);
+}
+.co-watch[data-watch="paused"] .status-slate,
+.co-watch[data-watch="removed"] .status-slate {
+  color: var(--color-muted);
+}
+.co-watch .status-slate > .icon {
+  color: inherit;
+}
+.co-check .status-slate .icon,
+.co-check .status-slate {
+  color: var(--color-muted);
+}
+.co-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-xs);
+  margin-top: var(--space-3xs);
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+.co-kind,
+.co-mono {
+  font-family: var(--font-outlier);
+}
+.co-kind {
+  color: var(--color-ink-2);
+}
+.co-jobs {
+  white-space: nowrap;
+}
+.co-jobs[data-empty="true"] {
+  color: var(--color-muted);
+}
+.co-acts {
+  width: 1%;
+  white-space: nowrap;
+}
+.co-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2xs);
+}
+.co-body > .co-main > td {
+  border-bottom-color: var(--color-rule);
+}
+@media (hover: hover) {
+  .co-body:hover > .co-main:not(.is-current) {
+    background: var(--color-paper-2);
+  }
+}
+.co-extra > td {
+  padding-top: 0;
+  padding-bottom: var(--space-sm);
+}
+.co-body.is-editing > tr {
+  background: var(--color-accent-wash);
+}
+
+/* confirm sentence sits next to its buttons */
+.confirm-row p {
+  margin: 0;
+  font-size: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- edit form ---------- */
+.co-edit {
+  display: grid;
+  gap: var(--space-sm);
+  padding-top: var(--space-xs);
+}
+.co-edit-actions {
+  display: flex;
+  gap: var(--space-xs);
+}
+.co-edit-actions > * {
+  flex: 1 1 0;
+}
+@container (min-width: 60rem) {
+  .co-edit {
+    grid-template-columns: minmax(0, 2fr) 10rem minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: var(--space-md);
+  }
+  .co-edit-actions > * {
+    flex: 0 0 auto;
+  }
+}
+
+/* ---------- mid layout: four columns, actions on a second line ---------- */
+@container (max-width: 60rem) {
+  .co-table,
+  .co-table thead,
+  .co-table tbody {
+    display: block;
+  }
+  .co-table thead th {
+    width: auto;
+  }
+  .co-table tr:is(.co-main, thead tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6.5rem 13rem 4.5rem;
+    column-gap: var(--space-md);
+    align-items: start;
+  }
+  .co-table thead tr {
+    padding-bottom: var(--space-xs);
+    border-bottom: 1px solid var(--color-rule-2);
+  }
+  .co-table thead th {
+    padding: 0;
+    border: 0;
+  }
+  .co-table .co-main > td {
+    padding-inline: 0;
+    border-bottom: 0;
+  }
+  .co-table .co-main > .co-acts {
+    grid-column: 1 / -1;
+    width: auto;
+    padding-top: 0;
+  }
+  .co-table .co-main > .co-acts:empty {
+    display: none;
+  }
+  .co-body {
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .co-extra {
+    display: block;
+  }
+  .co-extra > td {
+    display: block;
+  }
+}
+
+/* ---------- phone layout: a labelled block per company ---------- */
+@container (max-width: 40rem) {
+  .co-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .co-table tr.co-main {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-xs);
+    padding-block: var(--space-sm);
+  }
+  .co-table .co-main > .co-name-cell {
+    grid-column: 1;
+    min-width: 0;
+  }
+  .co-table .co-main > .co-jobs {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .co-table .co-main > :is(.co-watch, .co-check) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    column-gap: var(--space-xs);
+    padding-block: 0;
+  }
+  .co-table .co-main > :is(.co-watch, .co-check)::before {
+    content: attr(data-label);
+    color: var(--color-muted);
+    font-size: var(--text-label);
+    line-height: 1.5;
+  }
+  .co-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .co-table .co-main > .co-acts {
+    white-space: normal;
+  }
+}

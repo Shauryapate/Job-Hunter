@@ -1,14 +1,210 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJob } from "../api/client";
 import type { JobDetailOut } from "../api/types";
-import { Badge, ErrorBox, ExternalLink, Loading, errorText, formatIst, safeHttpUrl } from "../components/ui";
+import { DecisionControl } from "../components/decisions";
+import { Icon } from "../components/icons";
+import {
+  Badge,
+  ErrorBox,
+  ExternalLink,
+  Loading,
+  PageHeader,
+  Skeleton,
+  TierTag,
+  errorText,
+  formatIst,
+  safeHttpUrl,
+} from "../components/ui";
+import "./JobDetailPage.css";
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function raise(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function BackLink() {
   return (
-    <div className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-4">
-      <dt className="w-40 shrink-0 text-sm text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="min-w-0 break-words text-sm">{children}</dd>
+    <Link to="/jobs" className="link job-back">
+      <Icon name="chevron-left" />
+      Back to jobs
+    </Link>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <Skeleton className="job-skeleton">
+      <span className="skel job-skel-title" />
+      <span className="skel job-skel-company" />
+      <div className="job-skel-strip">
+        <span className="skel" />
+        <span className="skel" />
+        <span className="skel" />
+        <span className="skel" />
+      </div>
+      <div className="job-skel-body">
+        <div className="job-skel-lines">
+          {Array.from({ length: 8 }, (_, i) => (
+            <span key={i} className="skel" />
+          ))}
+        </div>
+        <div className="job-skel-rail">
+          <span className="skel" />
+          <span className="skel" />
+          <span className="skel" />
+        </div>
+      </div>
+    </Skeleton>
+  );
+}
+
+function ApplyBlock({ job }: { job: JobDetailOut }) {
+  const url = job.apply_url ?? job.url;
+  if (!safeHttpUrl(url)) return <span className="job-no-apply">No apply link</span>;
+  return (
+    <div className="job-apply phone-dock">
+      <ExternalLink
+        url={url}
+        variant={job.status === "open" ? "primary" : "secondary"}
+        describedBy="job-apply-note"
+        className="job-apply-link"
+      >
+        Apply link
+      </ExternalLink>
+      <p id="job-apply-note" className="job-apply-note">
+        Opens the posting in a new tab. You apply there yourself.
+      </p>
+    </div>
+  );
+}
+
+function FactStrip({ job }: { job: JobDetailOut }) {
+  const closed = job.status !== "open";
+  return (
+    <dl className="strip job-strip">
+      <div>
+        <dt>Status</dt>
+        <dd>
+          <Badge tone={closed ? "slate" : "green"} icon={closed ? "minus-circle" : "check-circle"}>
+            {raise(job.status)}
+          </Badge>
+        </dd>
+      </div>
+      <div className="job-strip-cities">
+        <dt>Cities</dt>
+        <dd>
+          {job.cities.length > 0 ? job.cities.join(", ") : job.location_raw || "Not stated"}
+          <TierTag tier={job.location_tier} />
+        </dd>
+      </div>
+      {job.workplace !== "unknown" && (
+        <div>
+          <dt>Workplace</dt>
+          <dd>{raise(job.workplace)}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Posted</dt>
+        <dd className="num">{job.posted_at ? formatIst(job.posted_at) : "Not stated"}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function Record({ job }: { job: JobDetailOut }) {
+  return (
+    <dl className="job-record">
+      <div>
+        <dt>First seen</dt>
+        <dd className="num">{formatIst(job.first_seen_at)}</dd>
+      </div>
+      <div>
+        <dt>Last seen</dt>
+        <dd className="num">{formatIst(job.last_seen_at)}</dd>
+      </div>
+      {job.closed_at && (
+        <div>
+          <dt>Closed</dt>
+          <dd className="num">{formatIst(job.closed_at)}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+function Sources({ job }: { job: JobDetailOut }) {
+  return (
+    <section className="job-rail-group">
+      <h2>Sources</h2>
+      <ul className="job-sources">
+        {job.sources.map((s) => (
+          <li key={`${s.kind}-${s.source_key}`}>
+            <div className="job-source-line">
+              <span className="chip">{s.kind}</span>
+              {safeHttpUrl(s.url) ? (
+                <ExternalLink url={s.url}>Open posting</ExternalLink>
+              ) : (
+                <span className="job-muted">No link</span>
+              )}
+            </div>
+            <span className="job-source-seen num">last seen {formatIst(s.last_seen_at)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* Plain text only. Each line keeps its words; a small gap goes between lines,
+   and a short line that ends in a colon reads as a subheading. */
+function Description({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return (
+    <div className="job-description" style={{ whiteSpace: "pre-wrap" }}>
+      {lines.map((line, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span className="job-desc-gap">{"\n"}</span>}
+          {isSubhead(line) ? <span className="job-desc-head">{line}</span> : line}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+function isSubhead(line: string): boolean {
+  const t = line.trim();
+  return t.length > 1 && t.length <= 60 && t.endsWith(":");
+}
+
+function Detail({ job }: { job: JobDetailOut }) {
+  const hasDock = safeHttpUrl(job.apply_url ?? job.url) !== null;
+  return (
+    <div className={hasDock ? "has-phone-dock" : undefined}>
+      <PageHeader
+        title={job.title}
+        meta={job.company_name}
+        rule={false}
+        actions={<ApplyBlock job={job} />}
+        actionsClassName="job-actions"
+      />
+      <FactStrip job={job} />
+      <div className="job-body">
+        <section className="job-main">
+          <h2>Description</h2>
+          <Description text={job.description_text} />
+        </section>
+        <aside className="job-rail">
+          <DecisionControl job={job} />
+          <div className="job-rail-group">
+            <Record job={job} />
+          </div>
+          <Sources job={job} />
+          <div className="job-rail-group job-reserved">
+            <p>Score (Phase 2)</p>
+            <p>Tailored resume (Phase 3)</p>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }
@@ -39,64 +235,14 @@ export default function JobDetailPage() {
   }, [id]);
 
   return (
-    <div className="space-y-4">
-      <Link to="/jobs" className="text-sm text-indigo-700 underline dark:text-indigo-300">
-        Back to jobs
-      </Link>
+    <div className="job-page">
+      <div className="job-back-row">
+        <BackLink />
+      </div>
       {loading && <Loading what="the job" />}
+      {loading && <DetailSkeleton />}
       {error && <ErrorBox text={error} />}
-      {job && (
-        <>
-          <section className="card space-y-2">
-            <h1 className="break-words text-2xl font-semibold">{job.title}</h1>
-            <p className="text-slate-600 dark:text-slate-400">{job.company_name}</p>
-            <div className="flex flex-wrap gap-2">
-              <Badge tone={job.status === "open" ? "green" : "slate"}>{job.status}</Badge>
-              {job.workplace !== "unknown" && <Badge tone="blue">{job.workplace}</Badge>}
-              {job.location_tier !== null && <Badge tone="amber">Tier {job.location_tier}</Badge>}
-            </div>
-            <dl className="divide-y divide-slate-200 dark:divide-slate-800">
-              <Row label="Cities">{job.cities.length > 0 ? job.cities.join(", ") : job.location_raw || "Not stated"}</Row>
-              <Row label="Posted">{job.posted_at ? formatIst(job.posted_at) : "Not stated"}</Row>
-              <Row label="First seen">{formatIst(job.first_seen_at)}</Row>
-              <Row label="Last seen">{formatIst(job.last_seen_at)}</Row>
-              {job.closed_at && <Row label="Closed">{formatIst(job.closed_at)}</Row>}
-              <Row label="Apply">
-                {safeHttpUrl(job.apply_url ?? job.url) ? (
-                  <ExternalLink url={job.apply_url ?? job.url}>Apply link</ExternalLink>
-                ) : (
-                  "No apply link"
-                )}
-              </Row>
-            </dl>
-          </section>
-
-          <section className="card">
-            <h2 className="font-semibold">Sources</h2>
-            <ul className="mt-2 space-y-2 text-sm">
-              {job.sources.map((s) => (
-                <li key={`${s.kind}-${s.source_key}`} className="flex flex-wrap items-center gap-2">
-                  <span className="chip">{s.kind}</span>
-                  {safeHttpUrl(s.url) ? <ExternalLink url={s.url}>Open posting</ExternalLink> : <span>No link</span>}
-                  <span className="text-xs text-slate-500 dark:text-slate-400">last seen {formatIst(s.last_seen_at)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="card grid gap-2 sm:grid-cols-2">
-            <p className="rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">Score (Phase 2)</p>
-            <p className="rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-800">Tailored resume (Phase 3)</p>
-          </section>
-
-          <section className="card">
-            <h2 className="font-semibold">Description</h2>
-            <div className="mt-2 break-words text-sm" style={{ whiteSpace: "pre-wrap" }}>
-              {job.description_text}
-            </div>
-          </section>
-        </>
-      )}
+      {job && <Detail job={job} />}
     </div>
   );
 }

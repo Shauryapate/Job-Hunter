@@ -1,0 +1,218 @@
+/* Hallmark · Cobalt tokens, app scope · scaffolded by theme.mjs, completed by hand (README section 3) · stamp in index.css */
+
+/* Bundled fonts (SIL OFL 1.1, files and licences in ./assets/fonts). No font is loaded from the web. */
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/familjen-grotesk/familjen-grotesk-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/familjen-grotesk/familjen-grotesk-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/ibm-plex-sans/ibm-plex-sans-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/ibm-plex-sans/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/ibm-plex-sans/ibm-plex-sans-latin-ext-500-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/ibm-plex-sans/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* colour, light (Cobalt) */
+  --color-paper: oklch(98.6% 0.005 250);
+  --color-paper-2: oklch(96.2% 0.008 252);
+  --color-paper-3: oklch(93% 0.011 252);
+  --color-ink: oklch(21% 0.028 262);
+  --color-ink-2: oklch(36% 0.022 260);
+  --color-muted: oklch(50% 0.018 258);
+  --color-rule: oklch(90% 0.009 252);
+  --color-rule-2: oklch(83% 0.012 252);
+  --color-accent: oklch(52% 0.19 258);
+  --color-accent-deep: oklch(43% 0.2 262);
+  --color-accent-edge: oklch(39% 0.16 260);
+  --color-accent-wash: oklch(95% 0.028 256);
+  --color-accent-ink: oklch(98.6% 0.005 250);
+  --color-focus: oklch(52% 0.19 258);
+  --color-success: oklch(50% 0.13 150);
+  --color-warn: oklch(52% 0.12 75);
+  --color-error: oklch(50% 0.18 27);
+  --color-scrim: oklch(21% 0.028 262 / 0.45);
+
+  /* faces */
+  --font-display: "Familjen Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --display-weight: 600;
+
+  /* fixed app scale, ratio 1.2 (the scaffold's numbers) */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  /* roles: larger on a phone, a step down at 60rem */
+  --text-ui: var(--text-md);
+  --text-label: var(--text-sm);
+  --text-title: var(--text-xl);
+  --tracking-head: -0.015em;
+
+  /* space */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* shape */
+  --radius-card: 8px;
+  --radius-input: 6px;
+  --radius-tag: 4px;
+  --rule-hair: 1px;
+  --shadow-key: 0 2px 0 0 var(--color-accent-edge);
+
+  /* sizes */
+  --control-h: 44px;
+  --control-h-sm: 44px;
+  --hit: 44px;
+  --rail-w: 232px;
+  --topbar-h: 56px;
+  --shell-top: var(--topbar-h);
+  --container: 70rem;
+  --gutter: var(--space-md);
+
+  /* motion */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.8, 0.3);
+  --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* layers */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+@media (min-width: 60rem) {
+  :root {
+    --text-ui: var(--text-sm);
+    --text-label: var(--text-xs);
+    --text-title: var(--text-2xl);
+    --control-h: 40px;
+    --control-h-sm: 32px;
+    --shell-top: 0px;
+    --gutter: 32px;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+    --control-h-sm: 44px;
+  }
+}
+
+/* colour, dark: derived, not inverted. Follows the system setting; data-theme can force either. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-paper: oklch(16% 0.012 258);
+    --color-paper-2: oklch(19% 0.014 258);
+    --color-paper-3: oklch(22.5% 0.016 258);
+    --color-ink: oklch(94% 0.008 250);
+    --color-ink-2: oklch(80% 0.014 255);
+    --color-muted: oklch(66% 0.018 256);
+    --color-rule: oklch(28% 0.014 256);
+    --color-rule-2: oklch(36% 0.016 256);
+    --color-accent: oklch(62% 0.16 258);
+    --color-accent-deep: oklch(68% 0.15 258);
+    --color-accent-edge: oklch(48% 0.14 260);
+    --color-accent-wash: oklch(26% 0.05 258);
+    --color-accent-ink: oklch(16% 0.012 258);
+    --color-focus: oklch(66% 0.17 258);
+    --color-success: oklch(76% 0.13 150);
+    --color-warn: oklch(78% 0.12 80);
+    --color-error: oklch(72% 0.15 27);
+    --color-scrim: oklch(8% 0.01 258 / 0.6);
+  }
+}
+:root[data-theme="dark"] {
+  --color-paper: oklch(16% 0.012 258);
+  --color-paper-2: oklch(19% 0.014 258);
+  --color-paper-3: oklch(22.5% 0.016 258);
+  --color-ink: oklch(94% 0.008 250);
+  --color-ink-2: oklch(80% 0.014 255);
+  --color-muted: oklch(66% 0.018 256);
+  --color-rule: oklch(28% 0.014 256);
+  --color-rule-2: oklch(36% 0.016 256);
+  --color-accent: oklch(62% 0.16 258);
+  --color-accent-deep: oklch(68% 0.15 258);
+  --color-accent-edge: oklch(48% 0.14 260);
+  --color-accent-wash: oklch(26% 0.05 258);
+  --color-accent-ink: oklch(16% 0.012 258);
+  --color-focus: oklch(66% 0.17 258);
+  --color-success: oklch(76% 0.13 150);
+  --color-warn: oklch(78% 0.12 80);
+  --color-error: oklch(72% 0.15 27);
+  --color-scrim: oklch(8% 0.01 258 / 0.6);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

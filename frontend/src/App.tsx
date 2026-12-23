@@ -1,28 +1,23 @@
 import { Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import { PageHeader } from "./components/ui";
 import CompaniesPage from "./pages/CompaniesPage";
 import JobDetailPage from "./pages/JobDetailPage";
 import JobsPage from "./pages/JobsPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import ResumePage from "./pages/ResumePage";
+import SavedPage from "./pages/SavedPage";
 import RunDetailPage from "./pages/RunDetailPage";
 import RunsPage from "./pages/RunsPage";
 import SettingsPage from "./pages/SettingsPage";
+import TodayPage from "./pages/TodayPage";
 
 export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route
-          index
-          element={
-            <PlaceholderPage
-              name="Today"
-              summary="Your daily list: the best new jobs and what needs a follow-up."
-              phase={2}
-            />
-          }
-        />
+        <Route index element={<TodayPage />} />
+        <Route path="saved" element={<SavedPage />} />
         <Route path="jobs" element={<JobsPage />} />
         <Route path="jobs/:id" element={<JobDetailPage />} />
         <Route
@@ -63,12 +58,10 @@ export default function App() {
         <Route
           path="*"
           element={
-            <div className="card">
-              <h1 className="text-xl font-semibold">Page not found</h1>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-                Use the menu to pick a page.
-              </p>
-            </div>
+            <section>
+              <PageHeader title="Page not found" />
+              <p className="placeholder-summary">Use the menu to pick a page.</p>
+            </section>
           }
         />
       </Route>

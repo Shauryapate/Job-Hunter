@@ -4,6 +4,8 @@ import type {
   CompanyOut,
   CompanyPatch,
   CompanyQuery,
+  Decision,
+  DecisionOut,
   FactsBank,
   HealthOut,
   JobDetailOut,
@@ -17,6 +19,8 @@ import type {
   RunOut,
   RunStartIn,
   StatusOut,
+  TodayQueueOut,
+  TrackerQuery,
 } from "./types";
 
 export class ApiError extends Error {
@@ -172,4 +176,24 @@ export function startRun(body: RunStartIn = {}): Promise<RunOut> {
 
 export function getMeta(): Promise<MetaOut> {
   return json<MetaOut>("/api/meta");
+}
+
+export function getTodayQueue(limit?: number): Promise<TodayQueueOut> {
+  return json<TodayQueueOut>(`/api/today/queue${buildQuery({ limit })}`);
+}
+
+export function decideJob(id: number, decision: Decision): Promise<DecisionOut> {
+  return json<DecisionOut>(`/api/jobs/${id}/decision`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decision }),
+  });
+}
+
+export function undoDecision(id: number): Promise<DecisionOut> {
+  return json<DecisionOut>(`/api/jobs/${id}/decision`, { method: "DELETE" });
+}
+
+export function listTracker(query: TrackerQuery = {}): Promise<JobPage> {
+  return json<JobPage>(`/api/tracker${buildQuery(query)}`);
 }

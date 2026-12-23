@@ -1,34 +1,83 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { addManualJob, getMeta, listJobs } from "../api/client";
-import type { JobOut, JobPage, JobQuery, ManualJobOut, MetaOut } from "../api/types";
-import { Badge, Empty, ErrorBox, Loading, errorText, formatIst } from "../components/ui";
+import type { DecisionFilter, JobOut, JobPage, JobQuery, ManualJobOut, MetaOut } from "../api/types";
+import { DECISION_FILTER_OPTIONS, DecisionTag } from "../components/decisions";
+import { Icon } from "../components/icons";
+import { Badge, Empty, ErrorBox, Loading, PageHeader, Skeleton, TierTag, errorText, formatIstParts } from "../components/ui";
+import "./JobsPage.css";
 
 const PAGE_SIZE = 25;
 const WORKPLACES = ["remote", "hybrid", "onsite"] as const;
 
 function JobRow({ job }: { job: JobOut }) {
+  const found = formatIstParts(job.first_seen_at);
+  const closed = job.status === "closed";
   return (
-    <li className="card flex flex-col gap-1 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_8rem] sm:items-center sm:gap-4">
-      <div className="min-w-0">
-        <Link to={`/jobs/${job.id}`} className="break-words font-medium text-indigo-700 underline dark:text-indigo-300">
+    <li>
+      <div className="cell-tier">
+        <TierTag tier={job.location_tier} compact />
+      </div>
+      <div className="cell-job">
+        <Link to={`/jobs/${job.id}`} className={closed ? "row-link job-title is-closed" : "row-link job-title"}>
           {job.title}
         </Link>
-        <div className="text-sm text-slate-600 dark:text-slate-400">{job.company_name}</div>
+        <div className="job-line">
+          <span className="job-company">{job.company_name}</span>
+          {closed && (
+            <Badge tone="slate" icon="minus-circle">
+              closed
+            </Badge>
+          )}
+          <DecisionTag decision={job.decision} />
+        </div>
       </div>
-      <div className="break-words text-sm">{job.cities.length > 0 ? job.cities.join(", ") : job.location_raw}</div>
-      <div className="flex flex-wrap gap-1">
-        {job.workplace !== "unknown" && <Badge tone="blue">{job.workplace}</Badge>}
-        {job.status === "closed" && <Badge tone="slate">closed</Badge>}
-        {job.source_kinds.map((k) => (
-          <span key={k} className="chip">
-            {k}
-          </span>
-        ))}
+      <div className="cell-place">
+        <span className="place-city">{job.cities.length > 0 ? job.cities.join(", ") : job.location_raw}</span>
+        {job.workplace !== "unknown" && <span className="place-work">{job.workplace}</span>}
       </div>
-      <div className="text-xs text-slate-500 dark:text-slate-400">Found {formatIst(job.first_seen_at)}</div>
+      <div className="cell-source">
+        <span className="sr-only">Source </span>
+        {job.source_kinds.join(", ")}
+      </div>
+      <div className="cell-found">
+        <span className="found-word">Found </span>
+        <time dateTime={job.first_seen_at}>{found.date}</time>
+        <span className="found-time">{found.time}</span>
+      </div>
     </li>
+  );
+}
+
+function LedgerHead() {
+  return (
+    <div className="ledger-head" aria-hidden="true">
+      <span>Tier</span>
+      <span>Job</span>
+      <span>Place</span>
+      <span>Source</span>
+      <span>Found</span>
+    </div>
+  );
+}
+
+function LedgerSkeleton() {
+  return (
+    <Skeleton className="jobs-skeleton">
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="skeleton-row">
+          <span className="skel skel-tier" />
+          <span className="skel-stack">
+            <span className="skel" style={{ width: "62%" }} />
+            <span className="skel" style={{ width: "34%" }} />
+          </span>
+          <span className="skel skel-cell" style={{ width: "70%" }} />
+          <span className="skel skel-cell" style={{ width: "60%" }} />
+          <span className="skel skel-cell" style={{ width: "75%" }} />
+        </div>
+      ))}
+    </Skeleton>
   );
 }
 
@@ -42,6 +91,7 @@ function AddJobPanel({ onAdded }: { onAdded: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<ManualJobOut | null>(null);
+  const uid = useId();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -69,70 +119,105 @@ function AddJobPanel({ onAdded }: { onAdded: () => void }) {
   }
 
   return (
-    <details className="card">
-      <summary className="cursor-pointer font-medium">Add a job</summary>
-      <form onSubmit={submit} className="mt-4 space-y-3">
-        <div className="flex gap-2" role="group" aria-label="How to add">
-          <button type="button" className={mode === "link" ? "btn-primary" : "btn-secondary"} aria-pressed={mode === "link"} onClick={() => setMode("link")}>
+    <details className="add-panel">
+      <summary className="btn-secondary">
+        <Icon name="plus" />
+        Add a job
+      </summary>
+      <form onSubmit={submit} className="well add-form">
+        <div className="segmented" role="group" aria-label="How to add">
+          <button type="button" aria-pressed={mode === "link"} onClick={() => setMode("link")}>
             From a link
           </button>
-          <button type="button" className={mode === "text" ? "btn-primary" : "btn-secondary"} aria-pressed={mode === "text"} onClick={() => setMode("text")}>
+          <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>
             Paste the text
           </button>
         </div>
-        {mode === "text" && (
-          <>
-            <label className="block text-sm">
-              Job title
-              <input className="input mt-1" required value={title} onChange={(e) => setTitle(e.target.value)} />
+        <div className="add-fields" data-mode={mode}>
+          {mode === "text" && (
+            <>
+              <div className="field">
+                <label className="label" htmlFor={`${uid}-title`}>
+                  Job title
+                </label>
+                <input id={`${uid}-title`} className="input" required value={title} onChange={(e) => setTitle(e.target.value)} />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor={`${uid}-company`}>
+                  Company
+                </label>
+                <input id={`${uid}-company`} className="input" required value={company} onChange={(e) => setCompany(e.target.value)} />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor={`${uid}-location`}>
+                  Location (optional)
+                </label>
+                <input id={`${uid}-location`} className="input" value={location} onChange={(e) => setLocation(e.target.value)} />
+              </div>
+            </>
+          )}
+          <div className="field">
+            <label className="label" htmlFor={`${uid}-url`}>
+              {mode === "link" ? "Link to the job" : "Link to the job (optional)"}
             </label>
-            <label className="block text-sm">
-              Company
-              <input className="input mt-1" required value={company} onChange={(e) => setCompany(e.target.value)} />
-            </label>
-            <label className="block text-sm">
-              Location (optional)
-              <input className="input mt-1" value={location} onChange={(e) => setLocation(e.target.value)} />
-            </label>
-            <label className="block text-sm">
-              Job text
-              <textarea className="input mt-1 min-h-[160px]" required value={text} onChange={(e) => setText(e.target.value)} />
-            </label>
-          </>
-        )}
-        <label className="block text-sm">
-          {mode === "link" ? "Link to the job" : "Link to the job (optional)"}
-          <input className="input mt-1" type="url" required={mode === "link"} value={url} onChange={(e) => setUrl(e.target.value)} />
-        </label>
-        <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Adding..." : "Add job"}
-        </button>
-        {error && <ErrorBox text={error} />}
-        {added && (
-          <p role="status" className="text-sm">
-            {added.merged ? "This job was already known. Details were merged. " : "Job added. "}
-            <Link to={`/jobs/${added.id}`} className="text-indigo-700 underline dark:text-indigo-300">
-              Open it
-            </Link>
-          </p>
-        )}
+            <input id={`${uid}-url`} className="input" type="url" required={mode === "link"} value={url} onChange={(e) => setUrl(e.target.value)} />
+          </div>
+          {mode === "text" && (
+            <div className="field field-text">
+              <label className="label" htmlFor={`${uid}-text`}>
+                Job text
+              </label>
+              <textarea id={`${uid}-text`} className="input" required value={text} onChange={(e) => setText(e.target.value)} />
+            </div>
+          )}
+        </div>
+        <div className="add-actions">
+          <button type="submit" className="btn-primary add-submit" disabled={busy} aria-busy={busy ? "true" : undefined}>
+            {busy ? "Adding…" : "Add job"}
+          </button>
+          <div className="add-result">
+            {error && <ErrorBox text={error} />}
+            {added && (
+              <p role="status" className="add-done">
+                {added.merged ? "This job was already known. Details were merged. " : "Job added. "}
+                <Link to={`/jobs/${added.id}`} className="link">
+                  Open it
+                </Link>
+              </p>
+            )}
+          </div>
+        </div>
       </form>
     </details>
   );
 }
 
-function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+interface SelectProps {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  isSet: boolean;
+}
+
+function Select({ label, value, onChange, options, isSet }: SelectProps) {
+  const id = useId();
   return (
-    <label className="block text-sm">
-      {label}
-      <select className="input mt-1" value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="field">
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="select-wrap" data-active={isSet}>
+        <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <Icon name="chevron-down" />
+      </div>
+    </div>
   );
 }
 
@@ -169,31 +254,43 @@ export default function JobsPage() {
   }, []);
   const opts = (items: string[], all: string) => [{ value: "", label: all }, ...items.map((i) => ({ value: i, label: i }))];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
+  const hasRows = !error && data !== null && data.items.length > 0;
+  const status = filters.status ?? "open";
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Jobs</h1>
-
-      <AddJobPanel onAdded={() => setReloads((n) => n + 1)} />
+    <div className="jobs-page">
+      <PageHeader title="Jobs" rule={false} disclosure={<AddJobPanel onAdded={() => setReloads((n) => n + 1)} />} />
 
       <form
-        className="card space-y-3"
+        className="jobs-bar"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
           change({ q: search.trim() });
         }}
       >
-        <div className="flex gap-2">
-          <input className="input" type="search" aria-label="Search jobs" placeholder="Search title or company" value={search} onChange={(e) => setSearch(e.target.value)} />
-          <button type="submit" className="btn-primary">
+        <div className="search-row">
+          <div className="input-search">
+            <Icon name="search" />
+            <input
+              className="input"
+              type="search"
+              aria-label="Search jobs"
+              placeholder="Search title or company"
+              value={search}
+              data-active={Boolean(filters.q)}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn-secondary">
             Search
           </button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="filter-grid">
           <Select
             label="Status"
-            value={filters.status ?? "open"}
+            value={status}
+            isSet={status !== "open"}
             onChange={(v) => change({ status: v as JobQuery["status"] })}
             options={[
               { value: "open", label: "Open" },
@@ -201,46 +298,62 @@ export default function JobsPage() {
               { value: "all", label: "All" },
             ]}
           />
-          <Select label="Source" value={filters.source ?? ""} onChange={(v) => change({ source: v })} options={opts(meta?.source_kinds ?? [], "Any source")} />
-          <Select label="City" value={filters.city ?? ""} onChange={(v) => change({ city: v })} options={opts(meta?.cities ?? [], "Any city")} />
+          <Select
+            label="Decision"
+            value={filters.decision ?? ""}
+            isSet={Boolean(filters.decision)}
+            onChange={(v) => change({ decision: v as DecisionFilter })}
+            options={DECISION_FILTER_OPTIONS}
+          />
+          <Select label="Source" value={filters.source ?? ""} isSet={Boolean(filters.source)} onChange={(v) => change({ source: v })} options={opts(meta?.source_kinds ?? [], "Any source")} />
+          <Select label="City" value={filters.city ?? ""} isSet={Boolean(filters.city)} onChange={(v) => change({ city: v })} options={opts(meta?.cities ?? [], "Any city")} />
           <Select
             label="Workplace"
             value={filters.workplace ?? ""}
+            isSet={Boolean(filters.workplace)}
             onChange={(v) => change({ workplace: v as JobQuery["workplace"] })}
             options={opts([...WORKPLACES], "Any workplace")}
           />
           <Select
             label="Role family"
             value={filters.family ?? ""}
+            isSet={Boolean(filters.family)}
             onChange={(v) => change({ family: v })}
             options={[{ value: "", label: "Any role" }, ...(meta?.families ?? []).map((f) => ({ value: f.key, label: f.label }))]}
           />
         </div>
       </form>
 
-      {loading && <Loading what="jobs" />}
+      <div className="results-bar">
+        {hasRows && <p className="results-count">{data.total} jobs</p>}
+        {loading && <Loading what="jobs" />}
+      </div>
+
+      {loading && !data && !error && <LedgerSkeleton />}
       {error && <ErrorBox text={error} />}
       {!loading && !error && data && data.items.length === 0 && (
         <Empty>No jobs match. Change the filters, or start a run on the Runs page.</Empty>
       )}
-      {!error && data && data.items.length > 0 && (
+      {hasRows && (
         <>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{data.total} jobs</p>
-          <ul className="space-y-3">
+          <LedgerHead />
+          <ul className="ledger jobs-ledger" aria-busy={loading ? "true" : undefined}>
             {data.items.map((j) => (
               <JobRow key={j.id} job={j} />
             ))}
           </ul>
-          <nav aria-label="Pages" className="flex items-center justify-between gap-3">
-            <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-              Previous
-            </button>
-            <span className="text-sm">
+          <nav aria-label="Pages" className="pager">
+            <span className="pager-text">
               Page {page} of {pages}
             </span>
-            <button type="button" className="btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-              Next
-            </button>
+            <div className="pager-keys">
+              <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </button>
+              <button type="button" className="btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                Next
+              </button>
+            </div>
           </nav>
         </>
       )}

@@ -4,7 +4,14 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "./api/client";
 import App from "./App";
-import { makeMeta, makeRunDetail, makeStatus } from "./test/fixtures";
+import {
+  makeJobPage,
+  makeMeta,
+  makeQueueItem,
+  makeRunDetail,
+  makeStatus,
+  makeTodayQueue,
+} from "./test/fixtures";
 
 vi.mock("./api/client");
 const api = vi.mocked(client);
@@ -13,6 +20,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.getResume.mockResolvedValue(null);
   api.getStatus.mockResolvedValue(makeStatus());
+  api.getTodayQueue.mockResolvedValue(makeTodayQueue([]));
 });
 
 function renderAt(path: string) {
@@ -25,7 +33,6 @@ function renderAt(path: string) {
 
 describe("navigation", () => {
   const placeholders: [string, string, string][] = [
-    ["/", "Today", "Phase 2"],
     ["/tracker", "Tracker", "Phase 4"],
     ["/analytics", "Analytics", "Phase 5"],
     ["/coach", "Coach", "Phase 6"],
@@ -71,8 +78,24 @@ describe("navigation", () => {
     expect(screen.getByText(/Backend version: 0.1.0/)).toBeInTheDocument();
   });
 
-  it("the sidebar links to every page", () => {
+  it("/ renders the Today page", async () => {
+    api.getTodayQueue.mockResolvedValue(makeTodayQueue([makeQueueItem()]));
     renderAt("/");
+    expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Data Scientist" })).toBeInTheDocument();
+    expect(screen.queryByText(/Coming in Phase/)).toBeNull();
+  });
+
+  it("/saved renders the Saved jobs page", async () => {
+    api.listTracker.mockResolvedValue(makeJobPage([]));
+    renderAt("/saved");
+    expect(screen.getByRole("heading", { level: 1, name: "Saved jobs" })).toBeInTheDocument();
+    expect(await screen.findByText(/No saved jobs yet/)).toBeInTheDocument();
+  });
+
+  it("the sidebar links to every page", async () => {
+    renderAt("/");
+    await screen.findByText(/All caught up|No open jobs yet/);
     const nav = screen.getByRole("navigation", { name: "Main" });
     for (const label of ["Today", "Jobs", "Tracker", "Companies", "Analytics", "Coach", "Resume", "Runs", "Settings"]) {
       expect(nav).toHaveTextContent(label);
@@ -81,10 +104,34 @@ describe("navigation", () => {
 
   it("the phone menu opens and navigates", async () => {
     renderAt("/");
+    await screen.findByText(/All caught up|No open jobs yet/);
     await userEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const dialog = screen.getByRole("dialog", { name: "Menu" });
     await userEvent.click(dialog.querySelector('a[href="/tracker"]') as HTMLElement);
     expect(screen.getByRole("heading", { level: 1, name: "Tracker" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("focus stays inside the open phone menu and the page behind is inert", async () => {
+    renderAt("/");
+    await screen.findByText(/All caught up|No open jobs yet/);
+    const opener = screen.getByRole("button", { name: "Open menu" });
+    await userEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Menu" });
+    const main = document.querySelector("main") as HTMLElement;
+    expect(main.inert).toBe(true);
+    const stops = dialog.querySelectorAll<HTMLElement>("a[href], button");
+    for (let i = 0; i < stops.length * 2; i += 1) {
+      await userEvent.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    for (let i = 0; i < stops.length * 2; i += 1) {
+      await userEvent.tab({ shift: true });
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(main.inert).toBe(false);
+    expect(opener).toHaveFocus();
   });
 });

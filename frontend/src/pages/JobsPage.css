@@ -1,0 +1,295 @@
+/* Hallmark · page styles for /jobs · system and stamp in index.css */
+/* Jobs list. Shared recipes (ledger, field, select-wrap, segmented, well, tier, status) live in index.css. */
+
+.jobs-page {
+  container-type: inline-size;
+  container-name: jobs;
+  --cols: 2.5rem minmax(0, 1fr) 10rem 7rem 6.5rem;
+}
+
+/* ---------- add panel ---------- */
+.add-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+.add-form .segmented {
+  align-self: stretch;
+}
+.add-form .segmented > button {
+  flex: 1;
+}
+.add-fields {
+  display: grid;
+  gap: var(--space-sm);
+}
+.add-fields[data-mode="link"] {
+  max-width: 36rem;
+}
+.field-text > textarea {
+  flex: 1;
+  min-height: 10rem;
+}
+.add-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-sm);
+}
+.add-submit {
+  min-width: 7.5rem;
+}
+.add-result {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+}
+.add-done {
+  color: var(--color-ink);
+  font-size: var(--text-ui);
+}
+
+/* ---------- filter bar ---------- */
+.jobs-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.search-row {
+  display: flex;
+  gap: var(--space-xs);
+}
+.search-row .input-search {
+  flex: 1;
+  max-width: 28rem;
+}
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm) var(--space-sm);
+}
+
+/* ---------- results bar ---------- */
+.results-bar {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  min-height: 1.5rem;
+  margin-bottom: var(--space-xs);
+}
+.results-count {
+  color: var(--color-ink-2);
+  font-size: var(--text-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the job line (stacked layout, narrow) ---------- */
+.jobs-page .ledger-head {
+  display: none;
+}
+.jobs-ledger > li {
+  --cols: 2.25rem auto minmax(0, 1fr);
+  align-items: start;
+  row-gap: var(--space-3xs);
+  padding: var(--space-sm) 0;
+}
+/* no tier: drop the empty tier column on narrow screens */
+@container jobs (max-width: 45.99rem) {
+  .jobs-ledger > li:has(> .cell-tier:empty) {
+    --cols: auto minmax(0, 1fr);
+  }
+  .jobs-ledger > li:has(> .cell-tier:empty) > .cell-tier {
+    display: none;
+  }
+  .jobs-ledger > li:has(> .cell-tier:empty) > .cell-job,
+  .jobs-ledger > li:has(> .cell-tier:empty) > .cell-place {
+    grid-column: 1 / -1;
+  }
+  .jobs-ledger > li:has(> .cell-tier:empty) > .cell-source {
+    grid-column: 1;
+  }
+  .jobs-ledger > li:has(> .cell-tier:empty) > .cell-found {
+    grid-column: 2;
+  }
+}
+.cell-tier {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+}
+.cell-job,
+.cell-place {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+.cell-source {
+  grid-column: 2;
+}
+.cell-found {
+  grid-column: 3;
+}
+.cell-source,
+.cell-found,
+.cell-place,
+.job-line {
+  color: var(--color-ink-2);
+  font-size: var(--text-ui);
+}
+.job-title {
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.job-title.is-closed {
+  color: var(--color-ink-2);
+}
+.jobs-ledger a.job-title:visited {
+  color: var(--color-ink-2);
+}
+.job-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-sm);
+  min-width: 0;
+}
+.job-company {
+  overflow-wrap: anywhere;
+}
+.place-city {
+  overflow-wrap: anywhere;
+}
+.place-work {
+  margin-left: var(--space-xs);
+  color: var(--color-muted);
+}
+.cell-found {
+  font-variant-numeric: tabular-nums;
+}
+.found-time {
+  display: inline-block;
+  margin-left: var(--space-2xs);
+  white-space: nowrap;
+}
+.found-word {
+  display: inline;
+}
+
+/* ---------- skeleton (first load) ---------- */
+.jobs-skeleton {
+  border-top: 1px solid var(--color-rule);
+}
+.skeleton-row {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  column-gap: var(--space-md);
+  padding: var(--space-sm) 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.skel-tier {
+  width: 24px;
+  height: 24px;
+}
+.skel-stack {
+  display: grid;
+  gap: var(--space-xs);
+}
+.skel-cell {
+  display: none;
+  margin-top: 4px;
+}
+
+/* ---------- pager ---------- */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+.pager-text {
+  color: var(--color-ink-2);
+  font-size: var(--text-ui);
+  font-variant-numeric: tabular-nums;
+}
+.pager-keys {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+/* ---------- wide: add panel columns, six filters, the table layout ---------- */
+@container jobs (min-width: 32rem) {
+  .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .add-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+  .add-form .segmented {
+    align-self: flex-start;
+  }
+  .add-form .segmented > button {
+    flex: none;
+  }
+}
+@container jobs (min-width: 46rem) {
+  .filter-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .add-fields[data-mode="text"] {
+    grid-template-columns: 22rem minmax(0, 1fr);
+    column-gap: var(--space-lg);
+    align-items: stretch;
+  }
+  .add-fields[data-mode="text"] > .field-text {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+  .jobs-page .ledger-head {
+    display: grid;
+    padding-inline: 0;
+  }
+  .jobs-ledger > li {
+    --cols: 2.5rem minmax(0, 1fr) 10rem 7rem 6.5rem;
+    row-gap: 0;
+    padding-block: var(--space-sm);
+    min-height: 56px;
+  }
+  .cell-tier {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .cell-job,
+  .cell-place,
+  .cell-source,
+  .cell-found {
+    grid-column: auto;
+  }
+  .place-work {
+    display: block;
+    margin-left: 0;
+  }
+  .found-word {
+    display: none;
+  }
+  .found-time {
+    display: block;
+    margin-left: 0;
+    color: var(--color-muted);
+  }
+  .skeleton-row {
+    grid-template-columns: 2.5rem minmax(0, 1fr) 10rem 7rem 6.5rem;
+  }
+  .skel-cell {
+    display: block;
+  }
+}
+@media (max-width: 59.99rem) {
+  .search-row .input-search {
+    max-width: none;
+  }
+}

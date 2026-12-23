@@ -1,0 +1,31 @@
+{
+  "scanned": "2026-12-23",
+  "findings": {
+    "design_md": "none (frontend/DESIGN.md is written by this run)",
+    "brand": "none; JobHunter is the owner's own tool, no brand spec",
+    "fonts": "system-ui stack and ui-monospace (frontend/tailwind.config.js L7-17); no font files loaded before this run",
+    "palette": "stock Tailwind slate and indigo classes, about 100 uses; no :root tokens (frontend/src/index.css L10-41)",
+    "motion": "none beyond Tailwind transition-colors on .btn (frontend/src/index.css L22)",
+    "spacing": "Tailwind default 4px scale, unextended (frontend/tailwind.config.js)",
+    "framework": "React 18.3.1 + Vite 6.4.6 + Tailwind 3.4.19 (@tailwind directives) + react-router-dom 7.18.7 (frontend/package.json)",
+    "product": "running dev preview: Vite http://127.0.0.1:5173 proxying the API at http://127.0.0.1:8100 (scratch database)",
+    "render": "puppeteer-core 26.0.0 in frontend/node_modules, Chrome at /usr/bin/google-chrome",
+    "inspo_mcp": "none",
+    "together_api_key": "not used"
+  },
+  "preserve": [
+    "every route, link, form, field, label text, handler, role, aria label, key and test hook",
+    "data-testid=status-badge",
+    "the name JobHunter",
+    "the left rail (9 destinations) and the phone menu logic",
+    "India time on every date, the safe-link guard",
+    "plain words, except the lines listed in README section 25"
+  ],
+  "introduce": [
+    "Cobalt tokens (light and derived dark) in tokens.css, base.css Floor rules",
+    "bundled local fonts: Familjen Grotesk 600, IBM Plex Sans 400/500, JetBrains Mono 400",
+    "Tailwind theme replaced by token names",
+    "shared kit: PageHeader, TierTag, UndoStrip, Skeleton, Icon set, table, ledger, strip, toolbar recipes",
+    "app-scope type scale (ratio 1.2) and control heights 40/32 px (44 px on a phone)"
+  ]
+}

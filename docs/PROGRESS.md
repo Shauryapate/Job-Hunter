@@ -4,9 +4,12 @@ A new session must be able to continue from this file alone.
 
 ## Now
 
-- **Current phase:** 2 Understanding, scoring and search (starting); Phase 1 committed 2026-12-22
-- **Status:** Today swipe view backend built and committed on 2026-12-23 (ARCHITECTURE section 13, run notes in `.claude/runs/2026-12-22-swipe-backend/`)
-- **Next task:** each as a `/build-verify` run: 1. Hallmark redesign with the Today and Saved screens (install the approved fonts and puppeteer-core first; plans in `.hallmark/plan/`); 2. big feeds, Pinpoint, Teamtailor and Workable after an ADR-012 update, seed and slug checks; 3. Company Finder (write ADR-014 first). Still waiting for the owner: the 12 questions in `docs/GAP_ANALYSIS.md` section 4.
+- **Current phase:** 2 Understanding, scoring and search; a 2-day sprint with parallel builds started on 2026-12-23 (board: `.claude/runs/SPRINT.md`, git-ignored)
+- **Status:** Hallmark redesign with the Today and Saved screens committed on 2026-12-23 (ARCHITECTURE section 10, `frontend/DESIGN.md`, run notes `.claude/runs/2026-12-23-redesign/`)
+- **In progress (each a `/build-verify` run):** seed check and new portals (Pinpoint, Teamtailor, Workable; plan `.claude/runs/2026-12-23-sources/design.md`, built in the work copy `.worktrees/sources`); Phase 2a job details (plan `.claude/runs/2026-12-23-phase2/design.md` section 1, work copy `.worktrees/p2a`)
+- **Next:** Phase 2b score, filters and screens (same design.md, section 2); Company Finder (write ADR-014 first; reuse `pipeline/feed_finder.py`); tracker and job-alert email reader; then Phase 3 tailoring, Gmail drafts, Phase 5 and 6
+- **Owner decisions (2026-12-23):** orchestrator on Fable 5.2 and every agent on Opus 5.5; up to 10 parallel workers for independent tasks; auto-commit when every gate, verifier and judge passes (never push); the Lead's recommended answers to the 12 questions (GAP_ANALYSIS section 4); fastembed approved as a later optional step; polite real requests approved for the seed check
+- **Small follow-ups from the redesign judges (not blocking):** the offline hint in `client.ts` still names `./jh.ps1` (its test pins the string); dead safelist patterns in `tailwind.config.js`; no favicon (one 404 in the console); tests that hold a slow call for Saved Undo and the Job detail control; "Try again" on error states outside Today
 
 ## Handoff (2026-12-16): the project moved to a new device
 
@@ -126,3 +129,10 @@ From the Phase 0 QC (non-blocking, all warned or harmless; see `docs/qc/phase-0.
 3. QC: 4 rounds plus a short fix pass and the job-word removal; fresh verifier and judge passed with 0 fix loops.
 4. Real runs: two owner-started preview runs; most careers pages need a manual check (JS shells, not-read systems, bad seeds), see `docs/research/more-sources-2026-12-20.md`.
 5. Next: swipe view backend, redesign, more portals, Company Finder.
+
+**Redesign with Today and Saved (2026-12-23)**
+1. Done: Cobalt design system (tokens, local fonts, inline icons), every screen redesigned for desktop and phone, the Today swipe screen (Keep, Skip, Undo, keys, touch) and the Saved page, the Decision filter on Jobs and the restore control on Job detail.
+2. Checks: 182 frontend tests, typecheck and build; 5154 backend tests (17 expected skips); Hallmark screenshot checks 0 FAIL on 13 routes; contrast AA in light and dark.
+3. QC: 11 builder agents, a fresh design review, 3 fresh verifiers twice, 3 fresh judges; 2 fix loops (7 design polish items, then 6 small defects such as the Today counter and the phone menu focus).
+4. Judges' scores: correctness 9, accessibility 9, design quality 8, test strength 8, project rules 8.
+5. Next: seed check and new portals, Phase 2a, then Phase 2b.

@@ -97,3 +97,12 @@ I have **not** changed any rule. Each needs your answer. My recommendation comes
 10. **Search engine.** pgvector and Postgres full-text break ADR-003, because tests and the laptop use SQLite. Meilisearch adds a fourth container. **Recommend:** no new engine. Search with SQL plus ranking in Python; vectors only for scoring, stored as JSON (needs a short ADR).
 11. **New web packages** (Heroicons, Inter font, fuse.js, axios). Your global rule says ask first. **Recommend:** Heroicons and a locally bundled Inter font, yes (no call to a font site). fuse.js and axios, no: the server search and our `fetch` wrapper cover them.
 12. **Recruiter email finding.** **Recommend:** not built. Only emails printed in the job ad are used (master prompt 9.2).
+
+### Answers (2026-12-23)
+
+The owner accepted the Lead's recommended answer for every question above ("yes to all 4", sprint start). Where a question had no written recommendation:
+
+- **Q6 Location order:** the owner's own stated order. Tier 1 = Ahmedabad, Gandhinagar, GIFT City, Pune, Bangalore; then Hyderabad; then the rest of India; then remote in India (tier 4). Built in Phase 2a through config.
+- **Q4 Workable:** added as a feed with care (owner approved the polite sample requests); it closes no jobs until a real sample is checked.
+- **Q11 Fonts and icons:** superseded by the Hallmark redesign (Familjen Grotesk, IBM Plex Sans and JetBrains Mono bundled locally; inline SVG icons; no icon package).
+- **Q10 Vectors:** fastembed is approved as a later, optional step after Phase 2; the score works without it.

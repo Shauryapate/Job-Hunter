@@ -111,6 +111,20 @@ export interface SourceOut {
   closed_at: string | null;
 }
 
+export type Decision = "keep" | "skip";
+export type DecisionFilter = Decision | "none";
+export type TrackerStatus =
+  | "saved"
+  | "tailored"
+  | "drafted"
+  | "applied"
+  | "follow_up_due"
+  | "replied"
+  | "interview"
+  | "offer"
+  | "rejected"
+  | "closed";
+
 export interface JobOut {
   id: number;
   title: string;
@@ -130,6 +144,9 @@ export interface JobOut {
   status: JobStatus;
   closed_at: string | null;
   source_kinds: string[];
+  decision: Decision | null;
+  tracker_status: TrackerStatus | null;
+  decided_at: string | null;
 }
 
 export interface JobDetailOut extends JobOut {
@@ -170,6 +187,38 @@ export interface JobQuery {
   workplace?: Workplace;
   family?: string;
   company_id?: number;
+  decision?: DecisionFilter;
+  page?: number;
+  page_size?: number;
+}
+
+export interface MatchOut {
+  score: number;
+  reasons: string[];
+}
+
+export interface QueueItemOut extends JobOut {
+  snippet: string;
+  match?: MatchOut | null;
+}
+
+export interface TodayQueueOut {
+  items: QueueItemOut[];
+  left: number;
+  saved: number;
+  open_jobs: number;
+}
+
+export interface DecisionOut {
+  job_id: number;
+  decision: Decision | null;
+  tracker_status: TrackerStatus | null;
+  decided_at: string | null;
+  left: number;
+}
+
+export interface TrackerQuery {
+  tracker_status?: TrackerStatus;
   page?: number;
   page_size?: number;
 }

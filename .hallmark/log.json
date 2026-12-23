@@ -1,0 +1,36 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "cobalt",
+  "axes": "light/grotesk-sans/cool",
+  "nav": "rail, kept (9 destinations), top bar and menu under 60rem",
+  "footer": "none",
+  "hero": "none (app screen)",
+  "imagery": "none",
+  "photos": [],
+  "entry": "PageHeader with hairline",
+  "fingerprint": "left heads, ledgers and tables, hairline dividers, one filled primary, no imagery, no reveal",
+  "sections": [
+   "Today",
+   "Saved",
+   "Jobs",
+   "Job detail",
+   "Companies",
+   "Runs",
+   "Run detail",
+   "Resume",
+   "Settings",
+   "placeholders",
+   "not found"
+  ],
+  "signature": "the job line led by its tier mark; the queue card on Today",
+  "waived": [
+   "49b"
+  ],
+  "prompt": "Hallmark redesign of the JobHunter web app in Cobalt, plus the Today swipe and Saved screens",
+  "date": "2026-12-23"
+ }
+]

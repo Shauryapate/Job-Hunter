@@ -37,3 +37,6 @@ handoff/
 
 # Build & Verify run notes
 .claude/runs/
+
+# Local dev tools (Hallmark screenshot checks), not part of the app
+.tools/

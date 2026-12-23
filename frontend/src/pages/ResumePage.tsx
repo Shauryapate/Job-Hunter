@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { confirmResume, getResume, parseResume, saveResumeFacts } from "../api/client";
 import type { FactsBank, ResumeOut } from "../api/types";
 import FactsView from "../components/FactsView";
+import { Icon } from "../components/icons";
+import { ErrorBox, Loading, PageHeader, Skeleton } from "../components/ui";
+import "./ResumePage.css";
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : "Something went wrong.";
@@ -13,21 +16,11 @@ function formatDate(iso: string | null): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString();
 }
 
-function ErrorBox({ text }: { text: string }) {
-  return (
-    <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-      {text}
-    </div>
-  );
-}
-
 function StatusBadge({ resume }: { resume: ResumeOut }) {
   const confirmed = resume.status === "confirmed";
-  const cls = confirmed
-    ? "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200"
-    : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200";
   return (
-    <span className={`inline-block rounded-full px-3 py-1 text-sm font-medium ${cls}`} data-testid="status-badge">
+    <span className={`status ${confirmed ? "status-green" : "status-blue"}`} data-testid="status-badge">
+      <Icon name={confirmed ? "check-circle" : "info-circle"} />
       {confirmed ? `Confirmed on ${formatDate(resume.confirmed_at)}` : "Parsed, needs your check"}
     </span>
   );
@@ -36,18 +29,22 @@ function StatusBadge({ resume }: { resume: ResumeOut }) {
 function Warnings({ items }: { items: string[] }) {
   if (items.length === 0) return null;
   return (
-    <div role="note" aria-label="Parse warnings" className="rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm text-yellow-900 dark:border-yellow-700 dark:bg-yellow-950 dark:text-yellow-100">
-      <div className="font-medium">Some things need a look</div>
-      <ul className="mt-1 list-disc space-y-1 pl-5">
-        {items.map((w, i) => (
-          <li key={`${i}-${w}`}>{w}</li>
-        ))}
-      </ul>
+    <div role="note" aria-label="Parse warnings" className="well resume-warn">
+      <Icon name="alert-triangle" className="resume-warn-icon" />
+      <div>
+        <div className="resume-warn-title">Some things need a look</div>
+        <ul className="resume-warn-list">
+          {items.map((w, i) => (
+            <li key={`${i}-${w}`}>{w}</li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
 
-function PdfPicker({ onPick, disabled, label }: { onPick: (f: File) => void; disabled: boolean; label: string }) {
+function PdfPicker(props: { onPick: (f: File) => void; disabled: boolean; label: string; small?: boolean }) {
+  const { onPick, disabled, label, small } = props;
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -56,6 +53,7 @@ function PdfPicker({ onPick, disabled, label }: { onPick: (f: File) => void; dis
         type="file"
         accept="application/pdf,.pdf"
         className="sr-only"
+        tabIndex={-1}
         aria-label={label}
         disabled={disabled}
         onChange={(e) => {
@@ -64,23 +62,48 @@ function PdfPicker({ onPick, disabled, label }: { onPick: (f: File) => void; dis
           e.target.value = "";
         }}
       />
-      <button type="button" className="btn-secondary" disabled={disabled} onClick={() => ref.current?.click()}>
+      <button
+        type="button"
+        className={small ? "btn-secondary btn-sm" : "btn-secondary"}
+        disabled={disabled}
+        onClick={() => ref.current?.click()}
+      >
         {label}
       </button>
     </>
   );
 }
 
+function SkeletonLedger() {
+  return (
+    <Skeleton className="resume-skel">
+      <span className="skel resume-skel-strip" />
+      {[0, 1, 2].map((n) => (
+        <div key={n} className="resume-skel-block">
+          <span className="skel resume-skel-head" />
+          {[0, 1, 2, 3].map((m) => (
+            <div key={m} className="resume-skel-row">
+              <span className="skel resume-skel-id" />
+              <span className="skel resume-skel-val" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </Skeleton>
+  );
+}
+
 function EmptyState({ busy, onParse }: { busy: boolean; onParse: (f?: File) => void }) {
   return (
-    <section className="card space-y-4">
-      <p>
-        No resume has been read yet. Reading it fills your facts bank, which is the only source for
-        everything JobHunter writes about you.
+    <section className="resume-empty">
+      <p className="resume-empty-lead">No resume has been read yet.</p>
+      <p className="resume-empty-more">
+        Reading it fills your facts bank, which is the only source for everything JobHunter writes about you.
       </p>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <button type="button" className="btn-primary" disabled={busy} onClick={() => onParse()}>
-          {busy ? "Reading..." : "Read my resume"}
+      <div className="resume-empty-actions">
+        <button type="button" className="btn-primary resume-read" disabled={busy} onClick={() => onParse()}>
+          {busy && <Icon name="spinner" />}
+          {busy ? "Reading…" : "Read my resume"}
         </button>
         <PdfPicker label="Upload a different PDF" disabled={busy} onPick={(f) => onParse(f)} />
       </div>
@@ -148,74 +171,90 @@ export default function ResumePage() {
   };
   const askReparse = (file?: File) => setPending({ file });
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Resume</h1>
-        {resume && <StatusBadge resume={resume} />}
-      </div>
+  const actions = resume ? (
+    editing ? (
+      <>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={cancelEdit}>
+          Cancel
+        </button>
+        <button type="button" className="btn-primary" disabled={busy} onClick={save}>
+          Save changes
+        </button>
+      </>
+    ) : (
+      <>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={startEdit}>
+          Edit
+        </button>
+        {resume.status === "parsed" && (
+          <button type="button" className="btn-primary" disabled={busy} onClick={confirm}>
+            Confirm, this is correct
+          </button>
+        )}
+      </>
+    )
+  ) : undefined;
+  const headClass = `resume-head${editing ? " is-editing" : ""}${busy ? " is-busy" : ""}`;
 
-      {loading && <p role="status">Loading your resume...</p>}
+  return (
+    <div className={`resume-page${resume ? " has-phone-dock" : ""}`}>
+      <PageHeader
+        title="Resume"
+        tags={resume && <StatusBadge resume={resume} />}
+        actions={actions}
+        actionsClassName="phone-dock"
+        className={headClass}
+      />
+
+      {loading && <Loading what="your resume" />}
+      {loading && !resume && <SkeletonLedger />}
       {loadError && (
-        <div className="space-y-3">
+        <div className="resume-load-error">
           <ErrorBox text={loadError} />
           <button type="button" className="btn-secondary" onClick={load}>
             Try again
           </button>
         </div>
       )}
-      {actionError && <ErrorBox text={actionError} />}
+      {actionError && (
+        <div className="resume-alert">
+          <ErrorBox text={actionError} />
+        </div>
+      )}
 
       {!loading && !loadError && !resume && <EmptyState busy={busy} onParse={doParse} />}
 
       {resume && (
         <>
-          <Warnings items={resume.parse_warnings} />
-
-          <div className="card flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="source-strip">
+            <p className="source-name">
+              Source file: <span className="source-file">{resume.source_filename}</span>
+            </p>
             {!editing && (
-              <>
-                <button type="button" className="btn-secondary" disabled={busy} onClick={startEdit}>
-                  Edit
-                </button>
-                {resume.status === "parsed" && (
-                  <button type="button" className="btn-primary" disabled={busy} onClick={confirm}>
-                    Confirm, this is correct
-                  </button>
-                )}
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => askReparse()}>
+              <div className="source-actions">
+                <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => askReparse()}>
                   Read resume again
                 </button>
-                <PdfPicker label="Upload a different PDF" disabled={busy} onPick={askReparse} />
-              </>
-            )}
-            {editing && (
-              <>
-                <button type="button" className="btn-primary" disabled={busy} onClick={save}>
-                  Save changes
-                </button>
-                <button type="button" className="btn-secondary" disabled={busy} onClick={cancelEdit}>
-                  Cancel
-                </button>
-              </>
+                <PdfPicker small label="Upload a different PDF" disabled={busy} onPick={askReparse} />
+              </div>
             )}
           </div>
 
           {pending && (
-            <div role="alertdialog" aria-label="Confirm re-read" className="card space-y-3 border-amber-300 dark:border-amber-700">
+            <div role="alertdialog" aria-label="Confirm re-read" className="confirm-row resume-confirm">
               <p>This replaces your edits. Read the resume again?</p>
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <button type="button" className="btn-primary" disabled={busy} onClick={() => doParse(pending.file)}>
-                  Yes, replace
-                </button>
+              <div>
                 <button type="button" className="btn-secondary" onClick={() => setPending(null)}>
                   Keep my edits
+                </button>
+                <button type="button" className="btn-danger" disabled={busy} onClick={() => doParse(pending.file)}>
+                  Yes, replace
                 </button>
               </div>
             </div>
           )}
 
-          <p className="text-sm text-slate-500 dark:text-slate-400">Source file: {resume.source_filename}</p>
+          <Warnings items={resume.parse_warnings} />
           <FactsView facts={draft ?? resume.facts} editing={editing} onEdit={edit} />
         </>
       )}

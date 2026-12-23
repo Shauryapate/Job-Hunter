@@ -538,7 +538,10 @@ Writes are safe against races: a parse retires the old master and inserts the ne
 
 ## 10. Frontend
 
-- Routes: `/` Today, `/jobs`, `/jobs/:id`, `/tracker`, `/companies`, `/analytics`, `/coach`, `/resume`, `/settings`, `/runs`, `/runs/:id`.
+- Routes: `/` Today, `/saved`, `/jobs`, `/jobs/:id`, `/tracker`, `/companies`, `/analytics`, `/coach`, `/resume`, `/settings`, `/runs`, `/runs/:id`.
+- **Design system (2026-12-23):** Hallmark theme Cobalt, described in `frontend/DESIGN.md`. Every colour and font is a token in `src/tokens.css` (light and derived dark); `src/base.css` and the shared recipes in `src/index.css` come next; each screen has its own stylesheet beside the page. Fonts are bundled files in `src/assets/fonts/` (no CDN). Icons are inline SVG in `src/components/icons.tsx`. The screen plans are in `.hallmark/plan/`.
+- **Today and Saved (2026-12-23):** `/` shows one job card at a time from `GET /api/today/queue` with Keep, Skip and Undo (buttons, keys K S U O and the arrow keys, touch swipe); `/saved` lists kept jobs. The shared decision parts are in `src/components/decisions.tsx` (also the Decision filter on Jobs and the restore control on Job detail). Calls for one job run one at a time, so Undo waits for the decision before it. Contract: section 13.
+- The Hallmark screenshot checker needs `puppeteer-core`. It is NOT a project dependency (hard rule 4's test forbids it in `frontend/package.json`): it lives in the git-ignored `.tools/hallmark-render/`; run Hallmark scripts with `HALLMARK_PUPPETEER` pointing there.
 - Phase 0 builds the shell (navigation, layout that works on a phone) and the real **Resume** page. Phase 1 adds **Jobs**, **Job detail**, **Companies** and **Runs** (section 12.7). Other pages show "Coming in Phase N".
 - `src/api/client.ts` is the only place that calls `fetch`. Types for API responses live in `src/api/types.ts`.
 - Vite dev server proxies `/api` to `http://localhost:8100` (override with `VITE_API_TARGET`).

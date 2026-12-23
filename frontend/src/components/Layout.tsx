@@ -1,114 +1,141 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { NAV_ITEMS } from "./navItems";
+import { Icon } from "./icons";
+import { NAV_ITEMS, type NavItem } from "./navItems";
 
-function Icon({ path }: { path: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="h-5 w-5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={path} />
-    </svg>
-  );
-}
+const GROUPS: NonNullable<NavItem["group"]>[] = [1, 2, 3, "foot"];
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <ul className="flex flex-col gap-1">
-      {NAV_ITEMS.map((item) => (
-        <li key={item.to}>
-          <NavLink
-            to={item.to}
-            end={item.to === "/"}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              `flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium ${
-                isActive
-                  ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
-                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              }`
-            }
-          >
-            <Icon path={item.icon} />
-            {item.label}
-          </NavLink>
-        </li>
+    <>
+      {GROUPS.map((group) => (
+        <ul key={group} className={`nav-group${group === "foot" ? " nav-foot" : ""}`}>
+          {NAV_ITEMS.filter((item) => (item.group ?? 1) === group).map((item) => (
+            <li key={item.to}>
+              <NavLink
+                to={item.to}
+                end={item.to === "/"}
+                onClick={onNavigate}
+                className={`nav-link${item.phase ? " is-later" : ""}`}
+              >
+                <Icon path={item.icon} size={18} />
+                {item.label}
+                {item.phase && <span className="nav-slot">Phase {item.phase}</span>}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
       ))}
-    </ul>
+    </>
   );
 }
 
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  const openRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const topRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
 
+  // The menu is a dialog: Escape closes it, focus goes in on open and back out on close,
+  // Tab stays inside it, and the page behind is inert while it is open.
+  useEffect(() => {
+    if (!menuOpen) {
+      if (wasOpen.current) openRef.current?.focus();
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+    closeRef.current?.focus();
+    const behind = [railRef.current, topRef.current, mainRef.current];
+    behind.forEach((el) => el && (el.inert = true));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Tab") keepFocusIn(e);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      behind.forEach((el) => el && (el.inert = false));
+    };
+  }, [menuOpen]);
+
+  function keepFocusIn(e: KeyboardEvent) {
+    const stops = menuRef.current?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])");
+    if (!stops || stops.length === 0) return;
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const active = document.activeElement;
+    const inside = menuRef.current?.contains(active) ?? false;
+    if (e.shiftKey ? active === first || !inside : active === last || !inside) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  }
+
   return (
-    <div className="min-h-screen lg:flex">
-      <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:block">
-        <div className="mb-4 px-3 text-lg font-semibold">JobHunter</div>
-        <nav aria-label="Main">
+    <div className="shell">
+      <aside ref={railRef} className="rail">
+        <div className="rail-head">
+          <span className="wordmark">JobHunter</span>
+        </div>
+        <nav aria-label="Main" className="nav">
           <NavLinks />
         </nav>
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900 lg:hidden">
+      <div className="shell-body">
+        <header ref={topRef} className="topbar">
           <button
+            ref={openRef}
             type="button"
-            className="btn-secondary w-11 px-0"
+            className="btn-icon"
             aria-label="Open menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}
           >
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
+            <Icon name="menu" size={20} />
           </button>
-          <span className="text-lg font-semibold">JobHunter</span>
+          <span className="wordmark">JobHunter</span>
         </header>
 
         {menuOpen && (
-          <div className="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <div ref={menuRef} className="menu" role="dialog" aria-modal="true" aria-label="Menu">
             <button
               type="button"
               aria-label="Close menu"
-              className="absolute inset-0 bg-slate-900/50"
+              className="menu-backdrop"
               onClick={() => setMenuOpen(false)}
             />
-            <nav
-              aria-label="Main"
-              className="absolute inset-y-0 left-0 w-64 max-w-[85%] overflow-y-auto bg-white p-4 shadow-xl dark:bg-slate-900"
-            >
-              <div className="mb-4 flex items-center justify-between">
-                <span className="px-3 text-lg font-semibold">JobHunter</span>
+            <nav aria-label="Main" className="menu-panel">
+              <div className="menu-head">
+                <span className="wordmark">JobHunter</span>
                 <button
+                  ref={closeRef}
                   type="button"
-                  className="btn-secondary w-11 px-0"
+                  className="btn-icon"
                   aria-label="Close menu"
                   onClick={() => setMenuOpen(false)}
                 >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                    <path d="M6 6l12 12M18 6 6 18" />
-                  </svg>
+                  <Icon name="close" size={20} />
                 </button>
               </div>
-              <NavLinks onNavigate={() => setMenuOpen(false)} />
+              <div className="nav">
+                <NavLinks onNavigate={() => setMenuOpen(false)} />
+              </div>
             </nav>
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-4xl px-4 py-5 sm:py-8">
+        <main ref={mainRef} className="shell-main">
           <Outlet />
         </main>
       </div>
