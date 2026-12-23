@@ -66,11 +66,13 @@ Windows notes:
 
 | Work | Who | Model |
 |---|---|---|
-| Planning, architecture, decisions, ADRs, task breakdown, final sign-off | Lead (main session) | Opus |
-| Hard or critical modules: tailoring and truth guard, matching and scoring, JD extraction, dedupe, Gmail, secrets, security, data loss | senior-engineer | Opus |
-| Phase-end and critical-code review | qc-reviewer | Opus |
-| Routine implementation, UI, config, docs | builder | Sonnet |
-| Writing and running tests | test-engineer | Sonnet |
+| Planning, architecture, decisions, ADRs, task breakdown, orchestration, final sign-off | Lead (main session) | Fable 5.2 |
+| Hard or critical modules: tailoring and truth guard, matching and scoring, JD extraction, dedupe, Gmail, secrets, security, data loss | senior-engineer | Opus 5.5 |
+| Phase-end and critical-code review, fresh verifiers and judges | qc-reviewer | Opus 5.5 |
+| Routine implementation, UI, config, docs | builder | Opus 5.5 |
+| Writing and running tests | test-engineer | Opus 5.5 |
+
+Owner's rule since 2026-12-23 (this project only): only the Lead (orchestrator) runs on Fable 5.2; every agent runs on Opus 5.5 (`model: 'opus'`). Up to 10 workers may run in parallel when their tasks are independent (own files, no shared state); dependent tasks run in order. Builds follow `.claude/commands/build-verify.md`.
 
 Always pass the model explicitly when spawning a subagent or writing a workflow.
 
