@@ -81,3 +81,13 @@ Plan (Lead), build (builder or senior-engineer), test (test-engineer), gate (qc-
 ## Writing for the owner
 
 Reports and docs are in plain, simple English with short sentences. Explain any technical word in one line.
+
+## Lessons learned
+
+Phase 1 (QC rounds 1-4, fix pass, job-word run). Keep this section under about 50 lines.
+
+1. A test for a hard rule or a "never close a live job" fix must fail when the fix is removed. Prove it by running a mutant (fix reverted) before reporting done.
+2. Tests assert the contract (hard rules, ADRs), never the current code. If a test pins behaviour that a rule forbids, change the test and say so in the report.
+3. When a read of a page or feed is unsure, mark it needs_manual_check and close nothing. Never add a rule that opens or counts more links to make a read "complete". When removing one such rule, search for its siblings (same kind of check) in the same pass.
+4. After any QC fix round, re-run the confirm scripts of every closed item. If the same item fails a second round, stop and ask the owner then, not after the third.
+5. Before asking the owner to approve a free service or key, check it is still available and free today (docs or a test call). Long runs: write progress to the run folder so a laptop sleep or usage limit does not lose work.

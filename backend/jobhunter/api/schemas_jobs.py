@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from jobhunter.pipeline.config import Category
+from jobhunter.tracker.decisions import Decision, TrackerStatus
 
 Country = Literal["IN", "other", "unknown"]
 WorkplaceOut = Literal["remote", "hybrid", "onsite", "unknown"]
@@ -53,6 +54,9 @@ class JobOut(BaseModel):
     status: Literal["open", "closed"]
     closed_at: datetime | None
     source_kinds: list[str]
+    decision: Decision | None = None  # the owner's keep or skip; null when not decided
+    tracker_status: TrackerStatus | None = None
+    decided_at: datetime | None = None
 
 
 class JobDetailOut(JobOut):

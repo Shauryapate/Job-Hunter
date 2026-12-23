@@ -16,12 +16,12 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import Engine, event, func, select
 from sqlalchemy.orm import Session
 
 from jobhunter.api.jobs import get_client_factory, link_message, shown_apply_url, shown_url
 from jobhunter.config import Settings, get_settings
-from jobhunter.db.models import Company, Job, JobSource, User
+from jobhunter.db.models import Company, Job, JobSource, TrackerEntry, User
 from jobhunter.pipeline.config import SourcesConfig
 from jobhunter.sources.http import PoliteClient
 from tests.pipeline.test_run import ACME, SECRET_TEXT, FakeGetter, gh_job, write_config_dir
@@ -132,7 +132,12 @@ def test_the_job_shape_and_times(client: TestClient, db: Session) -> None:
         "status",
         "closed_at",
         "source_kinds",
+        "decision",
+        "tracker_status",
+        "decided_at",
     }
+    assert item["decision"] is None and item["tracker_status"] is None
+    assert item["decided_at"] is None
     assert item["id"] == job.id and item["source_kinds"] == ["greenhouse"]
     assert item["first_seen_at"].endswith("Z") and item["posted_at"].endswith("Z")
     assert item["closed_at"] is None and item["location_tier"] == 1
@@ -589,3 +594,92 @@ def test_the_default_client_factory_makes_a_polite_client(
         assert isinstance(client, PoliteClient)
     finally:
         client.close()
+
+
+# ---------------------------------------------------------------- the owner's decision
+
+
+def add_entry(db: Session, job_id: int, decision: str, user_id: int = 1) -> None:
+    """An entry row written directly (keep is saved, skip has no tracker status)."""
+    kept = decision == "keep"
+    db.add(
+        TrackerEntry(
+            user_id=user_id,
+            job_id=job_id,
+            decision=decision,
+            tracker_status="saved" if kept else None,
+            decided_at=T0,
+            tracker_status_changed_at=T0 if kept else None,
+        )
+    )
+    db.commit()
+
+
+def test_the_decision_filter(client: TestClient, db: Session) -> None:
+    db.add(User(id=2, display_name="Ravi Kumar"))
+    db.commit()
+    kept = add_job(db, seen=T0 + timedelta(hours=3)).id
+    skipped = add_job(db, seen=T0 + timedelta(hours=2)).id
+    undecided = add_job(db, seen=T0 + timedelta(hours=1)).id
+    add_entry(db, kept, "keep")
+    add_entry(db, skipped, "skip")
+    add_entry(db, undecided, "keep", user_id=2)  # another user's odd row never counts
+    assert ids(client.get("/api/jobs")) == [kept, skipped, undecided]  # skipped stays visible
+    assert ids(client.get("/api/jobs", params={"decision": "keep"})) == [kept]
+    assert ids(client.get("/api/jobs", params={"decision": "skip"})) == [skipped]
+    assert ids(client.get("/api/jobs", params={"decision": "none"})) == [undecided]
+    page = client.get("/api/jobs", params={"decision": "keep"}).json()
+    assert page["total"] == 1
+    (item,) = page["items"]
+    assert (item["decision"], item["tracker_status"]) == ("keep", "saved")
+    assert item["decided_at"] == "2026-12-10T04:00:00Z"
+    by_id = {item["id"]: item for item in client.get("/api/jobs").json()["items"]}
+    assert by_id[skipped]["decision"] == "skip" and by_id[skipped]["tracker_status"] is None
+    assert by_id[undecided]["decision"] is None  # user 2's entry is not shown to user 1
+
+
+def test_a_bad_decision_filter_gives_422(client: TestClient) -> None:
+    answer = client.get("/api/jobs", params={"decision": "maybe"})
+    assert answer.status_code == 422
+    assert all(set(item) == {"loc", "msg"} for item in answer.json()["detail"])
+    assert "maybe" not in answer.text
+
+
+def test_the_list_reads_the_entries_of_a_page_in_one_query(
+    client: TestClient, db: Session, engine: Engine
+) -> None:
+    for hour in range(3):
+        add_entry(db, add_job(db, seen=T0 + timedelta(hours=hour)).id, "keep")
+    statements: list[str] = []
+
+    def record(*args: Any) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        items = client.get("/api/jobs").json()["items"]
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert [item["decision"] for item in items] == ["keep"] * 3
+    assert sum("FROM tracker_entries" in sql for sql in statements) == 1
+
+
+def test_one_job_shows_its_decision(client: TestClient, db: Session) -> None:
+    job = add_job(db).id
+    assert client.get(f"/api/jobs/{job}").json()["decision"] is None
+    assert client.post(f"/api/jobs/{job}/decision", json={"decision": "keep"}).status_code == 200
+    detail = client.get(f"/api/jobs/{job}").json()
+    assert (detail["decision"], detail["tracker_status"]) == ("keep", "saved")
+    assert detail["decided_at"].endswith("Z")
+
+
+def test_the_manual_add_answer_carries_the_decision(client: TestClient, config_dir: Path) -> None:
+    first = client.post("/api/jobs/manual", json=manual_text())
+    assert first.status_code == 201, first.text
+    body = first.json()
+    assert (body["decision"], body["tracker_status"], body["decided_at"]) == (None, None, None)
+    client.post(f"/api/jobs/{body['id']}/decision", json={"decision": "keep"})
+    again = client.post("/api/jobs/manual", json=manual_text()).json()
+    assert again["id"] == body["id"] and again["merged"] is True
+    assert (again["decision"], again["tracker_status"]) == ("keep", "saved")
+    assert again["decided_at"].endswith("Z")

@@ -858,3 +858,13 @@ Done in Phase 1, each with a test: request safety (12.5); uvicorn's own loggers 
 ### 12.10 Done when (master prompt section 12)
 
 A manual run (`./jh.ps1 run-pipeline`) with the real `config/companies.yaml` stores real openings from at least three hiring systems and ten watchlist companies, with no duplicates. Checked by: the run summary; a database query that counts open jobs per source kind and per company; a query that finds no two open jobs with the same canonical URL; and the duplicate checker run over all open jobs, with every pair it reports looked at by hand. This run is the only place where Phase 1 uses the real network.
+
+## 13. Today queue and decisions (built 2026-12-23)
+
+Full contract: `.hallmark/plan/today-swipe-backend.md` (sections 3 to 10, plus its Lead decisions). Summary:
+
+- **Table `tracker_entries`** (migration `0004_tracker_entries`): one row per job the owner decided on. `decision` is `keep` or `skip`; `tracker_status` is `saved` after keep (later Phase 4 statuses), null after skip; `decided_at`, `tracker_status_changed_at`. Unique on (`user_id`, `job_id`); foreign key to `jobs` with no cascade, so a job with a decision can never be deleted.
+- **Rules** (`backend/jobhunter/tracker/decisions.py`): `decide` is idempotent, flips keep and skip, refuses an entry past Saved (409) and never touches the job row. `undo` deletes only the entry. A decision follows its job through merge, close and reopen.
+- **Queue:** the owner's open, undecided jobs, ordered by `coalesce(location_tier, 4)`, then `first_seen_at` newest first, then `id` newest first. Limits in `config/today.yaml` (`batch_size`, `max_batch`, `snippet_chars`), loaded by `tracker/config.py`.
+- **API:** `GET /api/today/queue`, `POST` and `DELETE /api/jobs/{id}/decision`, `GET /api/tracker`, and `decision=keep|skip|none` on `GET /api/jobs`. `JobOut` carries `decision`, `tracker_status`, `decided_at`. Nothing is sent; keep only saves.
+- **Guard:** `tests/tracker/test_merge_guard.py` fails if any code deletes a job row or moves a source to another job, except the two reviewed places (the undo delete and the split in `store._move_to_new_job`).

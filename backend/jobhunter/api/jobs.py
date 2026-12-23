@@ -29,7 +29,7 @@ from jobhunter.api.schemas_jobs import (
 )
 from jobhunter.config import get_settings
 from jobhunter.db.base import utcnow
-from jobhunter.db.models import Job, JobSource
+from jobhunter.db.models import Job, JobSource, TrackerEntry
 from jobhunter.pipeline.config import LocationsConfig, RolesConfig, SourcesConfig
 from jobhunter.pipeline.dedupe import find_match
 from jobhunter.pipeline.intake import role_family
@@ -48,6 +48,7 @@ from jobhunter.sources.base import (
 from jobhunter.sources.http import PoliteClient
 from jobhunter.sources.manual import ManualAddError, raw_job_from_text, raw_job_from_url
 from jobhunter.sources.registry import build_sources
+from jobhunter.tracker.decisions import DecisionFilter, decision_filter, entries_for
 
 router = APIRouter(prefix="/jobs")
 
@@ -129,12 +130,12 @@ def _kinds(job: Job) -> list[str]:
     return list(dict.fromkeys(source.source_kind for source in job.sources))
 
 
-def job_out(job: Job) -> JobOut:
-    """JobOut of a row (its sources must be loaded)."""
-    return JobOut.model_validate(_job_fields(job))
+def job_out(job: Job, entry: TrackerEntry | None = None) -> JobOut:
+    """JobOut of a row (its sources must be loaded) with the owner's decision, if any."""
+    return JobOut.model_validate(_job_fields(job, entry))
 
 
-def _job_fields(job: Job) -> dict[str, object]:
+def _job_fields(job: Job, entry: TrackerEntry | None) -> dict[str, object]:
     return {
         "id": job.id,
         "title": job.title,
@@ -154,11 +155,14 @@ def _job_fields(job: Job) -> dict[str, object]:
         "status": job.status,
         "closed_at": job.closed_at,
         "source_kinds": _kinds(job),
+        "decision": None if entry is None else entry.decision,
+        "tracker_status": None if entry is None else entry.tracker_status,
+        "decided_at": None if entry is None else entry.decided_at,
     }
 
 
-def job_detail(job: Job) -> JobDetailOut:
-    """JobDetailOut of a row (its sources must be loaded)."""
+def job_detail(job: Job, entry: TrackerEntry | None = None) -> JobDetailOut:
+    """JobDetailOut of a row (its sources must be loaded) with the owner's decision, if any."""
     sources = [
         SourceOut(
             kind=source.source_kind,
@@ -171,7 +175,7 @@ def job_detail(job: Job) -> JobDetailOut:
         for source in job.sources
     ]
     return JobDetailOut.model_validate(
-        _job_fields(job) | {"description_text": job.description_text, "sources": sources}
+        _job_fields(job, entry) | {"description_text": job.description_text, "sources": sources}
     )
 
 
@@ -193,6 +197,7 @@ def _filters(
     workplace: str | None,
     family: str | None,
     company_id: int | None,
+    decision: DecisionFilter | None,
 ) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = [Job.user_id == user_id]
     if status != "all":
@@ -218,6 +223,8 @@ def _filters(
         conditions.append(Job.role_family == family)
     if company_id is not None:
         conditions.append(Job.company_id == company_id)
+    if decision is not None:
+        conditions.append(decision_filter(user_id, decision))
     return conditions
 
 
@@ -232,11 +239,12 @@ def list_jobs(
     workplace: Workplace | None = None,
     family: Annotated[str | None, Query(max_length=40)] = None,
     company_id: int | None = None,
+    decision: DecisionFilter | None = None,
     page: Annotated[int, Query(ge=1, le=100_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> JobPage:
-    """Jobs, newest first (first_seen_at)."""
-    conditions = _filters(user_id, q, status, source, city, workplace, family, company_id)
+    """Jobs, newest first (first_seen_at). decision: keep, skip or none (not decided)."""
+    conditions = _filters(user_id, q, status, source, city, workplace, family, company_id, decision)
     total = db.scalar(select(func.count(Job.id)).where(*conditions)) or 0
     rows = db.scalars(
         select(Job)
@@ -246,9 +254,9 @@ def list_jobs(
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    return JobPage(
-        items=[job_out(row) for row in rows], total=total, page=page, page_size=page_size
-    )
+    decided = entries_for(db, user_id, [row.id for row in rows])  # one query for the page
+    items = [job_out(row, decided.get(row.id)) for row in rows]
+    return JobPage(items=items, total=total, page=page, page_size=page_size)
 
 
 def _load_job(db: Session, user_id: int, job_id: int) -> Job | None:
@@ -260,13 +268,17 @@ def _load_job(db: Session, user_id: int, job_id: int) -> Job | None:
     return found
 
 
+def _entry(db: Session, user_id: int, job_id: int) -> TrackerEntry | None:
+    return entries_for(db, user_id, [job_id]).get(job_id)
+
+
 @router.get("/{job_id}", response_model=JobDetailOut)
 def get_job(job_id: int, db: Db, user_id: UserId) -> JobDetailOut:
     """One job with its text and sources."""
     job = _load_job(db, user_id, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    return job_detail(job)
+    return job_detail(job, _entry(db, user_id, job_id))
 
 
 # ---------------------------------------------------------------- manual add
@@ -362,4 +374,5 @@ def add_manual(
     job = _load_job(db, user_id, job_id)
     if job is None:  # pragma: no cover
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    return ManualJobOut.model_validate(job_detail(job).model_dump() | {"merged": merged})
+    detail = job_detail(job, _entry(db, user_id, job_id))
+    return ManualJobOut.model_validate(detail.model_dump() | {"merged": merged})

@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from jobhunter.api import companies, health, jobs, meta, resume, runs, status
+from jobhunter.api import companies, health, jobs, meta, resume, runs, status, today
 from jobhunter.api.security import APP_HEADER, AppHeaderGuard, OriginGuard
 from jobhunter.config import Settings, get_settings, get_version
 from jobhunter.db.base import utcnow
@@ -49,6 +49,7 @@ ROUTERS: list[APIRouter] = [
     companies.router,
     runs.router,
     meta.router,
+    today.router,
 ]
 
 STOP_WAIT_SECONDS = 10.0  # how long shutdown waits for a run to stop before its next company

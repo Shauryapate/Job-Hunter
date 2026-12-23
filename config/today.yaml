@@ -1,0 +1,6 @@
+# Today queue (the swipe view). Read by jobhunter/tracker/config.py (TodayConfig) on every
+# queue request. A missing or broken file breaks only the queue; decisions still work.
+
+batch_size: 20     # jobs in one queue answer when the page gives no limit
+max_batch: 50      # the largest limit the page may ask for; a larger one is cut down to this
+snippet_chars: 280 # the longest job snippet on a card, the ellipsis included

@@ -6,6 +6,7 @@ from jobhunter.db.models.job import Job, JobSource
 from jobhunter.db.models.llm import LlmCache, LlmCall
 from jobhunter.db.models.pipeline_run import PipelineRun
 from jobhunter.db.models.resume import Resume
+from jobhunter.db.models.tracker import TrackerEntry
 from jobhunter.db.models.user import User
 
 __all__ = [
@@ -17,5 +18,6 @@ __all__ = [
     "LlmCall",
     "PipelineRun",
     "Resume",
+    "TrackerEntry",
     "User",
 ]

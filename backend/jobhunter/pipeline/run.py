@@ -92,13 +92,14 @@ from jobhunter.sources.base import (
 )
 from jobhunter.sources.careers_page import careers_source_key
 from jobhunter.sources.registry import build_sources
+from jobhunter.tracker.config import TodayConfig, load_today_config
 
 logger = logging.getLogger(__name__)
 
 Trigger = Literal["schedule", "manual", "cli"]
 RunStatus = Literal["running", "ok", "partial", "failed", "abandoned"]
 LineStatus = Literal["ok", "needs_check", "failed", "skipped"]
-ConfigName = Literal["sources", "roles", "locations", "companies"]
+ConfigName = Literal["sources", "roles", "locations", "companies", "today"]
 
 RUNNING: Final = "running"
 DEFAULT_STALE_MINUTES: Final = 15
@@ -188,6 +189,11 @@ def load_locations() -> LocationsConfig:
 def load_companies() -> CompaniesFile:
     """config/companies.yaml. Raises RunConfigError."""
     return _checked("companies", load_companies_file)
+
+
+def load_today() -> TodayConfig:
+    """config/today.yaml (the Today queue limits). Raises RunConfigError."""
+    return _checked("today", load_today_config)
 
 
 def load_run_config() -> PipelineConfig:

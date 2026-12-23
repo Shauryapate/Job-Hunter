@@ -24,6 +24,7 @@ def test_all_tables_exist(engine: Engine) -> None:
         "jobs",
         "job_sources",
         "pipeline_runs",
+        "tracker_entries",
     }
 
 

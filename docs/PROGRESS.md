@@ -4,9 +4,9 @@ A new session must be able to continue from this file alone.
 
 ## Now
 
-- **Current phase:** 1 Job intake: done, signed off and committed on 2026-12-22
-- **Status:** Phase 1 passed QC (4 rounds plus an owner-approved short fix pass), see `docs/qc/phase-1.md`
-- **Next task:** each as a `/build-verify` run (`.claude/commands/build-verify.md`): 1. Today swipe view backend (`.hallmark/plan/today-swipe-backend.md`); 2. Hallmark redesign (install the approved fonts and puppeteer-core first); 3. big feeds, Pinpoint, Teamtailor and Workable after an ADR-012 update, seed and slug checks; 4. Company Finder (write ADR-014 first). Still waiting for the owner: the 12 questions in `docs/GAP_ANALYSIS.md` section 4.
+- **Current phase:** 2 Understanding, scoring and search (starting); Phase 1 committed 2026-12-22
+- **Status:** Today swipe view backend built and committed on 2026-12-23 (ARCHITECTURE section 13, run notes in `.claude/runs/2026-12-22-swipe-backend/`)
+- **Next task:** each as a `/build-verify` run: 1. Hallmark redesign with the Today and Saved screens (install the approved fonts and puppeteer-core first; plans in `.hallmark/plan/`); 2. big feeds, Pinpoint, Teamtailor and Workable after an ADR-012 update, seed and slug checks; 3. Company Finder (write ADR-014 first). Still waiting for the owner: the 12 questions in `docs/GAP_ANALYSIS.md` section 4.
 
 ## Handoff (2026-12-16): the project moved to a new device
 
