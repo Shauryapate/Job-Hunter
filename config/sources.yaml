@@ -13,7 +13,7 @@ http:
   max_backoff_seconds: 60         # longest single wait, also caps Retry-After
   max_redirects: 5
   max_response_mb: 5              # pages: a larger answer is too_large
-  max_feed_mb: 25                 # the Greenhouse, Lever and Ashby feeds only (at most 50)
+  max_feed_mb: 25                 # the official hiring-system feeds only (adapters.is_feed_url), at most 50
   cache_ttl_minutes: 60           # the same URL is not fetched again within this time
   robots_cache_hours: 24
   host_failure_limit: 3           # failures in a row for one domain before it is skipped for the run
@@ -34,12 +34,13 @@ careers_page:
 
 lists:
   lever_page_size: 100
+  teamtailor_page_size: 100       # Teamtailor's documented default; a bigger value is not documented
   max_list_pages: 20
 
 jobs:
   close_after_misses: 2           # a job is closed after 2 complete reads in a row without it
   max_description_chars: 40000
-  source_priority: [greenhouse, lever, ashby, careers_page, manual]
+  source_priority: [greenhouse, lever, ashby, pinpoint, teamtailor, workable, careers_page, manual]
 
 dedupe:
   title_similarity: 92            # 0 to 100, on normalised titles; level words must also be equal
@@ -55,3 +56,28 @@ schedule:
   timezone: Asia/Kolkata
   catch_up_on_start: true         # if the computer was off at run time, run once after start
   startup_delay_seconds: 60
+
+# How far each hiring-system feed is trusted when jobs are closed (ADR-012 point 8, ADR-013 point 3).
+# Required: every hiring system exactly once. A new system starts with both set to false.
+# empty_is_proof: an empty, well-formed answer counts as a read without the old jobs.
+# may_close: a complete read may close jobs at all (its own and old sources).
+feeds:
+  greenhouse: {empty_is_proof: true,  may_close: true}
+  lever:      {empty_is_proof: true,  may_close: true}
+  ashby:      {empty_is_proof: true,  may_close: true}
+  pinpoint:   {empty_is_proof: false, may_close: false}   # until a real sample shows the list is whole and ids are stable
+  teamtailor: {empty_is_proof: false, may_close: false}   # until a real sample settles tag names, guid form and order
+  workable:   {empty_is_proof: false, may_close: false}   # until a real sample shows no silent cut-off
+
+# "Find this company's feed": one press tries the company's slug on each official feed.
+# A hit is only a suggestion; nothing is saved until the owner confirms (hard rule 7).
+finder:
+  candidates_per_system: 2        # the slug, then the slug without hyphens
+  max_seconds: 60                 # one press of "Find feed"
+  max_requests: 30                # one press, robots.txt and redirects included (at most 40)
+  max_redirects: 2                # the finder's client
+  max_retries: 0                  # the finder's client does not retry
+  request_timeout_seconds: 10     # the finder's client: each step of a request (1 to 20)
+  sample_titles: 3
+  max_probes: 12                  # one press: 6 systems x 2 tokens (at most 12)
+  max_slugs: 10                   # find-feeds: companies per call, no "all" (at most 10)

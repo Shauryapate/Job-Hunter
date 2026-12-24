@@ -1,8 +1,9 @@
 """Company career pages (source B, ARCHITECTURE section 12.2, ADR-005: no browser).
 
-Order: fetch the careers page; a Greenhouse, Lever or Ashby board found on it goes to that
-adapter. Else both steps always run: step 3 reads the JSON-LD job postings of the page, step 4
-opens the relevant job links that no posting of step 3 already covers. The read is complete only
+Order: fetch the careers page; the one supported board found on it (sources/adapters.py, one
+board per page: detect.detect_board) goes to that adapter. Else both steps always run: step 3
+reads the JSON-LD job postings of the page, step 4 opens the relevant job links that no posting
+of step 3 already covers. The read is complete only
 when both steps finished without an error and within the page limit.
 
 Systems we do not read (Workday, SmartRecruiters, Keka, Darwinbox, ADR-012 point 8): one rule,
@@ -10,6 +11,10 @@ in ``_get`` and ``_fetch``. A careers URL, a redirect hop, a final page or a job
 system is never read, and a careers page that links to one or embeds one names it. The result
 then has the error kind ``not_read_system`` (a person must check), the system and the link, and
 is never complete, so nothing closes. Jobs read from the company's own pages are still returned.
+
+A page with no jobs found on a system that loads its job list by JavaScript (Phenom, Oracle
+Cloud, Eightfold, TurboHire: detect.JS_ONLY) is ``needs_browser`` with that system named,
+whatever its text length. Nothing more is fetched for it and it is never complete.
 
 This module never imports httpx or pipeline/ (except its config).
 """
@@ -31,6 +36,7 @@ from jobhunter.sources.base import (
     AtsKind,
     CompanySpec,
     DetectedBoard,
+    FeedAdapter,
     FetchError,
     FetchResult,
     HttpGetter,
@@ -41,7 +47,7 @@ from jobhunter.sources.base import (
     SourceResult,
     is_http_url,
 )
-from jobhunter.sources.detect import detect_board, not_read_link, not_read_system
+from jobhunter.sources.detect import JS_ONLY, detect_board, not_read_link, not_read_system
 from jobhunter.sources.domains import canonical_url, registrable_domain, url_host
 from jobhunter.sources.html_text import main_text
 from jobhunter.sources.jsonld import (
@@ -148,7 +154,7 @@ class CareersPageSource:
     def __init__(
         self,
         cfg: SourcesConfig,
-        adapters: Mapping[AtsKind, Source],
+        adapters: Mapping[AtsKind, FeedAdapter],
         title_matches: Callable[[str], bool],
     ) -> None:
         self._cfg = cfg
@@ -207,16 +213,25 @@ class CareersPageSource:
             result.detected = run.not_read
             result.complete = False
         elif not run.postings_found and not run.links_found:
-            text = main_text(html, _VISIBLE_CHARS)
-            short = len(text) < self._cfg.careers_page.min_text_chars
-            result.error_kind = "needs_browser" if short else "no_jobs_found"
+            result.error_kind = (
+                "needs_browser" if self._needs_browser(run, html) else "no_jobs_found"
+            )
             result.complete = False
         elif run.first_error is not None and not result.jobs:
             result.error_kind = run.first_error.kind
         return result
 
+    def _needs_browser(self, run: _Run, html: str) -> bool:
+        """A page with no jobs found needs a browser when its system loads jobs by JavaScript
+        (detect.JS_ONLY, design 2026-12-23 section 6) or its visible text is short."""
+        detected = run.result.detected
+        if detected is not None and detected.system in JS_ONLY:
+            return True
+        text = main_text(html, _VISIBLE_CHARS)
+        return len(text) < self._cfg.careers_page.min_text_chars
+
     def _adapter_for(self, board: DetectedBoard | None) -> Source | None:
-        """The adapter for a detected Greenhouse, Lever or Ashby board with a token."""
+        """The adapter for a detected supported board with a token."""
         if board is None or not board.token:
             return None
         return self._adapters.get(board.system)

@@ -11,15 +11,18 @@ No test here waits or touches the network.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+import re
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 import pytest
 import respx
+import yaml
 from pydantic import ValidationError
 
 from jobhunter.api.jobs import get_client_factory
@@ -28,13 +31,17 @@ from jobhunter.main import _make_client as make_run_client
 from jobhunter.pipeline.config import (
     MIN_GAP_SECONDS,
     PipelineConfigError,
+    SourcesConfig,
     load_pipeline_config,
     load_sources_config,
 )
-from jobhunter.sources.base import FetchError, HttpGetter, NotReadSystemError
+from jobhunter.pipeline.feed_finder import FinderProbe, find_feeds, finder_http_config
+from jobhunter.sources import ashby, greenhouse, lever, pinpoint, teamtailor, workable
+from jobhunter.sources.base import CompanySpec, FetchError, HttpGetter, NotReadSystemError
 from jobhunter.sources.http import PoliteClient, _key
 from tests.sources.conftest import (
     SOURCES_YAML,
+    Call,
     ClientFactory,
     FakeClock,
     FakeSite,
@@ -45,6 +52,7 @@ from tests.sources.conftest import (
 
 ACME = "https://careers.acme-analytics.example"
 GAP = 2.0
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "ats"
 
 
 # The same fixtures as tests/sources/conftest.py, which pytest does not share with this folder.
@@ -608,3 +616,404 @@ def test_loader_rejects_a_gap_below_two_seconds(config_dir: Path) -> None:
     )
     with pytest.raises(PipelineConfigError, match="min_gap_seconds"):
         load_sources_config()
+
+
+# ---------------------------------------------------------------- the three new feeds (H4-H12)
+# Design 2026-12-23 section 7.2. Real adapters and the real finder on the fake site; every
+# board, company and job here is made up. Each guard's mutant is recorded in the run's
+# mutants.md.
+
+SLUG = "kestrel-labs"
+ROBOTS_ALL_DISALLOWED = "User-agent: *\nDisallow: /\n"
+OFFICIAL_HOSTS = re.compile(
+    r"^(?:boards-api\.greenhouse\.io|api\.lever\.co|api\.ashbyhq\.com"
+    r"|[a-z0-9-]+\.pinpointhq\.com|[a-z0-9-]+\.teamtailor\.com"
+    r"|www\.workable\.com|apply\.workable\.com)$"
+)
+FEED_INFOS = (
+    greenhouse.INFO,
+    lever.INFO,
+    ashby.INFO,
+    pinpoint.INFO,
+    teamtailor.INFO,
+    workable.INFO,
+)
+
+
+def real_sources() -> SourcesConfig:
+    return SourcesConfig.model_validate(yaml.safe_load(SOURCES_YAML.read_text(encoding="utf-8")))
+
+
+def finder_client(
+    cfg: SourcesConfig, clock: FakeClock, site: FakeSite, cache_dir: Path
+) -> PoliteClient:
+    """The feed check's client exactly as the app and CLI build it (finder_http_config)."""
+    return PoliteClient(
+        finder_http_config(cfg),
+        cache_dir,
+        clock,
+        transport=httpx.MockTransport(site.handler),
+        resolve=public_resolve,
+    )
+
+
+def run_finder(
+    clock: FakeClock, site: FakeSite, tmp_path: Path, *, hint: str | None = None
+) -> list[FinderProbe]:
+    cfg = real_sources()
+    adapters = {info.kind: info.make(cfg, lambda _title: True) for info in FEED_INFOS}
+    client = finder_client(cfg, clock, site, tmp_path / "finder-cache")
+    try:
+        return find_feeds(SLUG, FEED_INFOS, adapters, client, cfg.finder, clock=clock, hint=hint)
+    finally:
+        client.close()
+
+
+def hosts_asked(site: FakeSite) -> set[str]:
+    return {call.request.url.host for call in site.calls}
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (
+            "https://kestrel.pinpointhq.com/postings.json",
+            "https://lumen.pinpointhq.com/postings.json",
+        ),
+        ("https://kestrel.teamtailor.com/jobs.rss", "https://lumen.teamtailor.com/jobs.rss"),
+        ("https://www.workable.com/api/accounts/kestrel", "https://apply.workable.com/kestrel/"),
+    ],
+)
+def test_subdomains_of_a_new_feed_share_one_gap(
+    fake_site: FakeSite, make_client: MakeClient, first: str, second: str
+) -> None:
+    """H4: two boards on one hiring system's domain are one domain for the 2 second gap."""
+    client = make_client()
+    client.get(first)
+    client.get(second)
+    assert len(fake_site.calls) == 4  # two robots.txt files and two feeds
+    assert all(gap >= GAP for gap in gaps(fake_site.times()))
+
+
+def test_the_finder_obeys_robots_txt_on_every_feed(
+    fake_clock: FakeClock, fake_site: FakeSite, tmp_path: Path
+) -> None:
+    """H5: every official feed host forbids everything. Every probe is unsure with
+    robots_disallowed (never not_found), and only robots.txt files are asked for."""
+    for host in (
+        "boards-api.greenhouse.io",
+        "api.lever.co",
+        "api.ashbyhq.com",
+        f"{SLUG}.pinpointhq.com",
+        "kestrellabs.pinpointhq.com",
+        f"{SLUG}.teamtailor.com",
+        "kestrellabs.teamtailor.com",
+        "www.workable.com",
+    ):
+        fake_site.add(f"https://{host}/robots.txt", text=ROBOTS_ALL_DISALLOWED)
+    probes = run_finder(fake_clock, fake_site, tmp_path)
+    assert len(probes) == 12
+    assert {(probe.status, probe.error_kind) for probe in probes} == {
+        ("unsure", "robots_disallowed")
+    }
+    assert {urlsplit(url).path for url in fake_site.urls()} == {"/robots.txt"}
+
+
+def test_a_finder_probe_never_requests_a_feed_path_robots_forbids(
+    fake_clock: FakeClock, fake_site: FakeSite, tmp_path: Path
+) -> None:
+    """H5: robots.txt forbids only the Pinpoint feed path; that probe is unsure and the path
+    is never asked for."""
+    for name in (SLUG, "kestrellabs"):
+        fake_site.add(
+            f"https://{name}.pinpointhq.com/robots.txt",
+            text="User-agent: *\nDisallow: /postings.json\n",
+        )
+    probes = run_finder(fake_clock, fake_site, tmp_path, hint="pinpoint")
+    assert [(p.system, p.status, p.error_kind) for p in probes[:2]] == [
+        ("pinpoint", "unsure", "robots_disallowed")
+    ] * 2
+    assert not [url for url in fake_site.urls() if url.endswith("/postings.json")]
+
+
+def test_the_finder_asks_only_the_official_feed_hosts(
+    fake_clock: FakeClock, fake_site: FakeSite, tmp_path: Path
+) -> None:
+    """H6: no board exists anywhere (every feed answers 404). All 12 probes run and every
+    request goes to one of the six systems' official feed hosts, never the company's site."""
+
+    def not_found(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404)
+
+    site = _AnswerAll(fake_clock, not_found)
+    probes = run_finder(fake_clock, site, tmp_path)
+    assert len(probes) == 12
+    assert all(probe.status == "not_found" for probe in probes)
+    asked = hosts_asked(site)
+    assert asked and all(OFFICIAL_HOSTS.match(host) for host in asked), sorted(asked)
+
+
+class _AnswerAll(FakeSite):
+    """A fake site that answers every URL but robots.txt with one responder."""
+
+    def __init__(self, clock: FakeClock, answer: Callable[[httpx.Request], httpx.Response]):
+        super().__init__(clock)
+        self._answer = answer
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            self.calls.append(Call(self.clock.monotonic(), request))
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        if str(request.url) in self.routes:
+            return super().handler(request)
+        self.calls.append(Call(self.clock.monotonic(), request))
+        return self._answer(request)
+
+
+def _workable_fixture() -> bytes:
+    return (FIXTURES / "workable_account.json").read_bytes()
+
+
+def test_workable_job_pages_are_never_requested(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """H8 (rule 3): the account's jobs link to apply.workable.com/j/...; a read asks only for
+    the account feed (and robots.txt), never a job page."""
+    data = json.loads(_workable_fixture())
+    assert any("/j/" in job.get("url", "") for job in data["jobs"])
+    fake_site.add(
+        "https://www.workable.com/api/accounts/kestrel?details=true",
+        content=_workable_fixture(),
+        headers={"content-type": "application/json"},
+    )
+    spec = CompanySpec(slug="kestrel", name="Kestrel Labs", ats="workable", ats_token="kestrel")
+    result = workable.WorkableSource(real_sources()).fetch(spec, make_client())
+    assert result.jobs and result.error_kind is None
+    assert any("/j/" in job.url for job in result.jobs)
+    assert fake_site.urls() == [
+        "https://www.workable.com/robots.txt",
+        "https://www.workable.com/api/accounts/kestrel?details=true",
+    ]
+
+
+def test_teamtailor_internal_jobs_are_never_requested(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """H8 (rule 3): the feed lists an item under /jobs/internal/; a read asks only for the
+    feed (and robots.txt), never that page or any other job page."""
+    body = (FIXTURES / "teamtailor_board.xml").read_bytes()
+    assert b"/jobs/internal/" in body
+    cfg = real_sources()
+    host = "kestrel.teamtailor.com"
+    fake_site.add(
+        teamtailor.feed_url(host, cfg.lists.teamtailor_page_size, 0),
+        content=body,
+        headers={"content-type": "application/rss+xml"},
+    )
+    spec = CompanySpec(slug="kestrel", name="Kestrel Labs", ats="teamtailor", ats_token=host)
+    result = teamtailor.TeamtailorSource(cfg).fetch(spec, make_client())
+    assert result.jobs and result.error_kind is None
+    assert {urlsplit(url).path for url in fake_site.urls()} == {"/robots.txt", "/jobs.rss"}
+    assert not [url for url in fake_site.urls() if "/jobs/" in url]
+
+
+def _feed_reads() -> list[Any]:
+    """(adapter, spec, feed URL, refused hop) for H11: one or more refused hops per system."""
+    cfg = real_sources()
+    size = cfg.lists.teamtailor_page_size
+    pin = CompanySpec(slug="kestrel", name="Kestrel Labs", ats="pinpoint", ats_token="kestrel")
+    tt_host = "kestrel.teamtailor.com"
+    tt = CompanySpec(slug="kestrel", name="Kestrel Labs", ats="teamtailor", ats_token=tt_host)
+    wk = CompanySpec(slug="kestrel", name="Kestrel Labs", ats="workable", ats_token="kestrel")
+    wk_feed = "https://www.workable.com/api/accounts/kestrel"
+    reads = [
+        ("pinpoint", pin, pinpoint.feed_url("kestrel"), "https://www.pinpointhq.com/"),
+        (
+            "teamtailor",
+            tt,
+            teamtailor.feed_url(tt_host, size, 0),
+            "https://other.teamtailor.com/jobs.rss",
+        ),
+        (
+            "teamtailor",
+            tt,
+            teamtailor.feed_url(tt_host, size, 0),
+            "https://jobs.kestrel.example/jobs.rss",
+        ),
+        ("workable", wk, wk_feed, "https://apply.workable.com/kestrel/"),
+        ("workable", wk, wk_feed, "https://apply.workable.com/api/v1/widget/accounts/other"),
+    ]
+    return [
+        pytest.param(*read, id=f"{read[0]}->{urlsplit(read[3]).netloc}{urlsplit(read[3]).path}")
+        for read in reads
+    ]
+
+
+def _adapter(kind: str) -> Any:
+    cfg = real_sources()
+    return {"pinpoint": pinpoint.INFO, "teamtailor": teamtailor.INFO, "workable": workable.INFO}[
+        kind
+    ].make(cfg, lambda _title: True)
+
+
+def _redirect_every_feed_read(site: FakeSite, feed: str, hop: str) -> None:
+    """The feed and its ?details=true twin answer 302 to the hop."""
+    for url in (feed, f"{feed}?details=true"):
+        site.add(url, status_code=302, headers={"location": hop})
+
+
+@pytest.mark.parametrize(("kind", "spec", "feed", "hop"), _feed_reads())
+def test_a_feed_read_never_requests_a_redirect_off_its_feed(
+    fake_site: FakeSite, make_client: MakeClient, kind: str, spec: CompanySpec, feed: str, hop: str
+) -> None:
+    """H11 (rules 5 and 3), fetch: the feed answers 302 off its own address. The hop and its
+    robots.txt are never asked for; the read is board_not_found, incomplete, with no jobs."""
+    _redirect_every_feed_read(fake_site, feed, hop)
+    result = _adapter(kind).fetch(spec, make_client())
+    assert (result.error_kind, result.complete, result.jobs) == ("board_not_found", False, [])
+    assert hop not in fake_site.urls()
+    assert not _asked_on_hop_path(fake_site, feed, hop)
+
+
+@pytest.mark.parametrize(("kind", "spec", "feed", "hop"), _feed_reads())
+def test_a_feed_probe_never_requests_a_redirect_off_its_feed(
+    fake_site: FakeSite, make_client: MakeClient, kind: str, spec: CompanySpec, feed: str, hop: str
+) -> None:
+    """H11 (rules 5 and 3), probe: the same redirect never gives found and is never followed."""
+    _redirect_every_feed_read(fake_site, feed, hop)
+    assert spec.ats_token is not None
+    probe = _adapter(kind).probe(spec.ats_token, make_client())
+    assert (probe.status, probe.job_count) == ("unsure", None)
+    assert hop not in fake_site.urls()
+    assert not _asked_on_hop_path(fake_site, feed, hop)
+
+
+def _origin_and_path(url: str) -> tuple[str, str]:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}", parts.path
+
+
+def _asked_on_hop_path(site: FakeSite, feed: str, hop: str) -> list[str]:
+    """Requests that only following the hop would make: any URL with the hop's origin and
+    path, or the hop's own robots.txt when the hop is on another origin than the feed."""
+    hop_origin, hop_path = _origin_and_path(hop)
+    paths = {hop_path}
+    if hop_origin != _origin_and_path(feed)[0]:
+        paths.add("/robots.txt")
+    return [url for url in site.urls() if _origin_and_path(url) in {(hop_origin, p) for p in paths}]
+
+
+NEW_FEED_HOSTS = (".pinpointhq.com", ".teamtailor.com", "workable.com")
+
+
+def _redirect_everything(clock: FakeClock) -> FakeSite:
+    """Every feed request answers 302 onto its own address (allowed by the adapter's stay), so a
+    probe spends as many requests as its client lets it."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": str(request.url)})
+
+    return _AnswerAll(clock, answer)
+
+
+class _AnswerEverything(FakeSite):
+    """A fake site that records every request, robots.txt included, and answers it with one
+    responder."""
+
+    def __init__(self, clock: FakeClock, answer: Callable[[httpx.Request], httpx.Response]):
+        super().__init__(clock)
+        self._answer = answer
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.calls.append(Call(self.clock.monotonic(), request))
+        return self._answer(request)
+
+
+ROBOTS_PATH = re.compile(r"^/robots(?:-(\d+))?\.txt$")
+
+
+def _costly_everywhere(
+    clock: FakeClock, *, cheap: tuple[str, ...] = (), long_robots: tuple[str, ...] = ()
+) -> FakeSite:
+    """Every hop costs as much as the finder still allows (no probe hops off its feed
+    host). Every origin's robots.txt redirects twice before it answers, so the first read of an
+    origin costs 3 requests. Every feed redirects onto its own address, so each get spends all
+    its hops; Workable first takes its allowed hop from www.workable.com to apply.workable.com
+    (another origin, another robots.txt). Pinpoint and Teamtailor put each token on its own host.
+    Hosts ending in one of `cheap` answer 404 at once. On hosts ending in one of `long_robots`,
+    robots.txt redirects 5 times: the finder's client gives up after its own max_redirects
+    (robots_unreachable), a client with the run's max_redirects would read it to the end."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        url = request.url
+        robots = ROBOTS_PATH.match(url.path)
+        if robots is not None:
+            hops = 5 if url.host.endswith(long_robots) else 2
+            step = int(robots.group(1) or 0)
+            if step == hops:
+                return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+            return httpx.Response(302, headers={"location": f"/robots-{step + 1}.txt"})
+        if url.host.endswith(cheap):
+            return httpx.Response(404)
+        if url.host == "www.workable.com":
+            account = url.path.rsplit("/", 1)[-1]
+            target = f"https://apply.workable.com/api/v1/widget/accounts/{account}"
+        else:  # its own feed address: every adapter's stay and the finder allow it
+            target = str(url)
+        return httpx.Response(302, headers={"location": target})
+
+    return _AnswerEverything(clock, answer)
+
+
+NEW_FEED_ROBOTS_LONG = (".pinpointhq.com", ".teamtailor.com")
+
+
+@pytest.mark.parametrize(
+    ("hint", "cheap", "long_robots"),
+    [
+        pytest.param(None, (), (), id="None-False"),
+        pytest.param("workable", (), (), id="workable-False"),
+        pytest.param("pinpoint", (), (), id="pinpoint-False"),
+        # cheap probes first, then the costly ones near the cap
+        pytest.param("pinpoint", NEW_FEED_HOSTS, (), id="pinpoint-True"),
+        # a fresh origin with a long robots.txt chain is first met just below the cap
+        pytest.param(
+            None, ("api.lever.co", "api.ashbyhq.com"), NEW_FEED_ROBOTS_LONG, id="None-long_robots"
+        ),
+    ],
+)
+def test_one_press_never_passes_the_request_cap(
+    fake_clock: FakeClock,
+    tmp_path: Path,
+    hint: str | None,
+    cheap: tuple[str, ...],
+    long_robots: tuple[str, ...],
+) -> None:
+    """H12 (rule 5): at most finder.max_requests requests in one press, robots.txt and every
+    redirect hop included; the probes past the cap are listed as unsure "request limit"."""
+    site = _costly_everywhere(fake_clock, cheap=cheap, long_robots=long_robots)
+    probes = run_finder(fake_clock, site, tmp_path, hint=hint)
+    cap = real_sources().finder.max_requests
+    assert len(site.calls) <= cap, len(site.calls)
+    assert len(probes) == 12
+    assert all(probe.status != "found" for probe in probes)
+    limited = [probe for probe in probes if probe.note == "request limit"]
+    assert limited and probes[-len(limited) :] == limited
+    assert all(probe.status == "unsure" for probe in limited)
+
+
+def test_the_finder_client_follows_at_most_the_finder_hops(
+    fake_clock: FakeClock, tmp_path: Path
+) -> None:
+    """H12: the finder's client stops after finder.max_redirects hops (not the run's
+    max_redirects), so one probe of a looping feed costs at most 1 + max_redirects requests
+    plus its robots.txt."""
+    cfg = real_sources()
+    assert cfg.finder.max_redirects < cfg.http.max_redirects
+    site = _redirect_everything(fake_clock)
+    client = finder_client(cfg, fake_clock, site, tmp_path / "finder-cache")
+    probe = pinpoint.PinpointSource(cfg).probe("kestrel", client)
+    client.close()
+    assert (probe.status, probe.error_kind) == ("unsure", "too_many_redirects")
+    feed = [url for url in site.urls() if url.endswith("/postings.json")]
+    assert len(feed) == 1 + cfg.finder.max_redirects

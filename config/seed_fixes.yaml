@@ -1,0 +1,36 @@
+# Seed fixes (design 5.2, 2026-12-23). The Lead owns this file.
+# Each fix changes one field of one seed row, but only while the row still holds the old seed
+# value (`was`). A row the owner edited is reported and never written. `now` must equal the
+# value in config/companies.yaml (a test checks it). Applied with `seed-fixes --apply`.
+
+fixes:
+# careers links (18)
+- {slug: acko, field: careers_url, was: "https://www.acko.com/careers/", now: "https://www.acko.com/careers/jobs/", why: "research 1e"}
+- {slug: aditya-birla-capital, field: careers_url, was: "https://www.adityabirlacapital.com/careers", now: "https://www.adityabirlacapital.com/careers/jobs", why: "research 1e"}
+- {slug: azilen-technologies, field: careers_url, was: "https://www.azilen.com/career/", now: "https://azilen.zohorecruit.in", why: "research 1e"}
+- {slug: cashfree, field: careers_url, was: "https://www.cashfree.com/careers/", now: "https://careers.kula.ai/cashfree", why: "research 1e"}
+- {slug: crest-data, field: careers_url, was: "https://www.crestdata.ai/careers", now: "https://www.crestdata.ai/careers/open-positions/", why: "research 1e"}
+- {slug: evalueserve, field: careers_url, was: "https://www.evalueserve.com/careers/", now: "https://www.evalueserve.com/jobs/", why: "research 1e"}
+- {slug: haptik, field: careers_url, was: "https://www.haptik.ai/careers", now: "https://haptik.freshteam.com/jobs", why: "research 1e"}
+- {slug: hasura, field: careers_url, was: "https://promptql.io/careers", now: "https://jobs.gem.com/promptql", why: "research 1e"}
+- {slug: innovaccer, field: careers_url, was: "https://innovaccer.com/careers", now: "https://innovaccer.ai/careers/jobs", why: "research 1e"}
+- {slug: l-and-t-technology-services, field: careers_url, was: "https://www.ltts.com/careers", now: "https://www.ltts.com/careers/india", why: "research 1e"}
+- {slug: moengage, field: careers_url, was: "https://www.moengage.com/careers/", now: "https://careers.kula.ai/moengage", why: "research 1e"}
+- {slug: mphasis, field: careers_url, was: "https://www.mphasis.com/home/careers.html", now: "https://careers.mphasis.com/", why: "research 1e"}
+- {slug: navi, field: careers_url, was: "https://navi.com/careers", now: "https://navi.com/careers/jobs", why: "research 1e"}
+- {slug: neysa, field: careers_url, was: "https://neysa.ai/careers/", now: "https://neysa.ai/careers/job-openings/", why: "research 1e"}
+- {slug: rippling, field: careers_url, was: "https://www.rippling.com/careers", now: "https://www.rippling.com/careers/open-roles", why: "research 1e"}
+- {slug: sigmoid, field: careers_url, was: "https://www.sigmoid.com/careers/", now: "https://www.sigmoid.com/careers/current-openings/", why: "research 1e"}
+- {slug: slice, field: careers_url, was: "https://slice.bank.in/careers", now: "https://slice.bank.in/careers/open-positions", why: "research 1e"}
+- {slug: thoughtworks, field: careers_url, was: "https://www.thoughtworks.com/careers", now: "https://www.thoughtworks.com/careers/jobs", why: "research 1e"}
+# system notes (7): names only, so the note matches what detection calls the system
+- {slug: azilen-technologies, field: ats, was: "zoho", now: "zohorecruit", why: "note: detection name"}
+- {slug: exl-service, field: ats, was: "oracle", now: "oraclecloud", why: "note: detection name"}
+- {slug: jpmorgan-chase, field: ats, was: "oracle", now: "oraclecloud", why: "note: detection name"}
+- {slug: kotak-mahindra-bank, field: ats, was: "oracle", now: "oraclecloud", why: "note: detection name"}
+- {slug: kpmg-india, field: ats, was: "oracle", now: "oraclecloud", why: "note: detection name"}
+- {slug: verisk, field: ats, was: "oracle", now: "oraclecloud", why: "note: detection name"}
+- {slug: bcg, field: ats, was: "eightfold", now: "phenom", why: "note: detection name"}
+# official feeds (2)
+- {slug: hugging-face, field: ats_token, was: null, now: "huggingface", why: "account name from its careers link apply.workable.com/huggingface/"}
+- {slug: tiger-analytics, field: ats, was: "workable", now: null, why: "no Workable token known; the feed check can look for it"}

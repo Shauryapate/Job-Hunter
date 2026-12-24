@@ -19,7 +19,9 @@ import pytest
 from jobhunter.pipeline.config import SourcesConfig, load_roles_config, load_sources_config
 from jobhunter.pipeline.intake import role_family
 from jobhunter.sources.base import CompanySpec, FetchError, FetchResult, SourceResult
-from jobhunter.sources.greenhouse import GreenhouseSource
+from jobhunter.sources.detect import board_from_job_url, detect_board
+from jobhunter.sources.greenhouse import INFO, GreenhouseSource
+from jobhunter.sources.urls import split_url
 from tests.sources.test_ashby import BAD_LINKS, CLEANED_LINKS, JUNK, set_path
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "ats"
@@ -478,3 +480,171 @@ def test_any_value_in_any_field_never_fails_the_board(
         assert result.jobs[0].external_id == "1", value
         assert len(result.jobs) + result.skipped_invalid == 2, value
         assert "2" in result.seen_external_ids or path == ("id",), value
+
+
+# ------------------------------------------------- probe and host rules (design 2.2 C, 4.2)
+
+BOARD_URL = f"{API}/{TOKEN}"
+
+
+def probe_routes(*entries: Any, name: Any = "Acme Analytics") -> dict[str, FetchResult | Exception]:
+    return {BOARD_URL: ok({"name": name, "content": "<p>About us</p>"}), **board(*entries)}
+
+
+def test_probe_found_reads_the_board_name_and_the_short_list_only(cfg: SourcesConfig) -> None:
+    getter = FakeGetter(probe_routes(gh(1, "Data Analyst"), gh(2, "Chef"), gh(3, "ML Engineer")))
+    probe = GreenhouseSource(cfg, wanted).probe(TOKEN, getter)
+    assert probe.status == "found" and probe.system == "greenhouse" and probe.token == TOKEN
+    assert probe.job_count == 3 and not probe.more and probe.error_kind is None
+    assert probe.board_name == "Acme Analytics"
+    assert probe.sample_titles == ["Data Analyst", "Chef", "ML Engineer"]
+    assert probe.board_url == f"https://job-boards.greenhouse.io/{TOKEN}"
+    assert getter.calls == [BOARD_URL, LIST_URL]  # never a full job (GreenhouseSource.fetch)
+
+
+def test_probe_keeps_at_most_the_configured_sample_titles(cfg: SourcesConfig) -> None:
+    few = cfg.model_copy(update={"finder": cfg.finder.model_copy(update={"sample_titles": 1})})
+    getter = FakeGetter(probe_routes(gh(1, "Data Analyst"), gh(2, "Chef")))
+    probe = GreenhouseSource(few).probe(TOKEN, getter)
+    assert probe.sample_titles == ["Data Analyst"] and probe.job_count == 2
+
+
+def test_probe_of_an_empty_board_is_empty(cfg: SourcesConfig) -> None:
+    probe = GreenhouseSource(cfg).probe(TOKEN, FakeGetter(probe_routes(name=None)))
+    assert probe.status == "empty" and probe.job_count == 0 and probe.board_name is None
+
+
+def test_probe_404_on_the_board_call_is_not_found_and_stops(cfg: SourcesConfig) -> None:
+    getter = FakeGetter({})
+    probe = GreenhouseSource(cfg).probe(TOKEN, getter)
+    assert probe.status == "not_found" and probe.error_kind == "board_not_found"
+    assert getter.calls == [BOARD_URL]
+
+
+@pytest.mark.parametrize(
+    ("routes", "kind"),
+    [
+        ({BOARD_URL: FetchError("timeout")}, "timeout"),
+        ({BOARD_URL: FetchError("robots_disallowed")}, "robots_disallowed"),
+        ({BOARD_URL: ok([1])}, "schema"),
+        ({BOARD_URL: ok(b"<html>")}, "bad_json"),
+        ({BOARD_URL: ok({"name": "A"}), LIST_URL: ok({"jobs": "no"})}, "schema"),
+        ({BOARD_URL: ok({"name": "A"}), LIST_URL: FetchError("http_5xx", 503)}, "http_5xx"),
+    ],
+)
+def test_probe_any_other_answer_is_unsure(
+    cfg: SourcesConfig, routes: dict[str, FetchResult | Exception], kind: str
+) -> None:
+    probe = GreenhouseSource(cfg).probe(TOKEN, FakeGetter(routes))
+    assert probe.status == "unsure" and probe.error_kind == kind and probe.job_count is None
+
+
+@pytest.mark.parametrize(("token", "kind"), [("", "board_not_found"), ("a b", "bad_url")])
+def test_probe_with_a_bad_token_is_unsure_and_asks_nothing(
+    cfg: SourcesConfig, token: str, kind: str
+) -> None:
+    getter = FakeGetter({})
+    probe = GreenhouseSource(cfg).probe(token, getter)
+    assert probe.status == "unsure" and probe.error_kind == kind and getter.calls == []
+
+
+def test_probe_never_raises(cfg: SourcesConfig, caplog: pytest.LogCaptureFixture) -> None:
+    class Broken:
+        def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
+            raise RuntimeError("secret page text")
+
+    probe = GreenhouseSource(cfg).probe(TOKEN, Broken())
+    assert probe.status == "unsure" and probe.error_kind == "internal"
+    assert "secret" not in caplog.text and "http" not in caplog.text
+
+
+def test_fetch_one_takes_the_common_region_keyword_and_ignores_it(cfg: SourcesConfig) -> None:
+    getter = FakeGetter(board(gh(4001, "Data Analyst"), token="acmeanalytics"))
+    job = GreenhouseSource(cfg).fetch_one("acmeanalytics", "4001", getter, region="eu")
+    assert job is not None and job.external_id == "4001"
+    assert getter.calls == [ONE_URL]
+
+
+def test_info_names_the_adapter(cfg: SourcesConfig) -> None:
+    assert INFO.kind == "greenhouse" and INFO.label == "Greenhouse"
+    source = INFO.make(cfg, wanted)
+    assert isinstance(source, GreenhouseSource) and source.kind == "greenhouse"
+    assert INFO.board_page_url("acme", "eu") == "https://job-boards.greenhouse.io/acme"
+    assert INFO.candidates("acme-analytics") == ["acme-analytics", "acmeanalytics"]
+    assert INFO.candidates("acme") == ["acme"]
+
+
+def test_info_hands_the_title_filter_to_the_adapter(cfg: SourcesConfig) -> None:
+    calls = FakeGetter(board(gh(1, "Data Analyst"), gh(2, "Chef")))
+    INFO.make(cfg, wanted).fetch(SPEC, calls)
+    assert one_url(1) in calls.calls and one_url(2) not in calls.calls
+
+
+BOARD_LINKS: list[tuple[str, str | None]] = [
+    ("https://boards.greenhouse.io/acme", "acme"),
+    ("https://job-boards.greenhouse.io/acme/jobs/123", "acme"),
+    ("https://job-boards.eu.greenhouse.io/acme", "acme"),
+    ("https://boards.eu.greenhouse.io/acme", "acme"),
+    ("https://BOARDS.greenhouse.io/Acme", "Acme"),
+    ("https://boards.greenhouse.io/embed/job_board?for=acme", "acme"),
+    ("https://boards.greenhouse.io/embed/job_board?for=a%20b", None),
+    ("https://boards.greenhouse.io/embed/job_board", None),
+    ("https://boards-api.greenhouse.io/v1/boards/acme/jobs", "acme"),
+    ("https://boards-api.greenhouse.io/v1/other/acme", None),
+    ("https://boards.greenhouse.io/", None),
+    ("https://boards.greenhouse.io/static/x.js", None),
+    ("https://greenhouse.io/acme", None),
+    ("https://jobs.lever.co/acme", None),
+]
+
+
+@pytest.mark.parametrize(("url", "token"), BOARD_LINKS)
+def test_board_from_url(url: str, token: str | None) -> None:
+    parts = split_url(url)
+    assert parts is not None
+    board_found = INFO.board_from_url(parts)
+    assert (board_found.token if board_found else None) == token
+    if board_found is not None:
+        assert board_found.system == "greenhouse" and board_found.region == "global"
+    # the same answer as the careers-page detector (the copy is exact, design 2.2 C)
+    detected = detect_board(url, "")
+    assert (detected.token if detected and detected.system == "greenhouse" else None) == token
+
+
+JOB_LINKS: list[tuple[str, tuple[str, str, str] | None]] = [
+    ("https://boards.greenhouse.io/acme/jobs/4001", ("acme", "4001", "global")),
+    ("https://job-boards.eu.greenhouse.io/acme/jobs/4001?gh_src=x", ("acme", "4001", "global")),
+    (
+        "https://boards.greenhouse.io/embed/job_app?for=acme&token=4001",
+        ("acme", "4001", "global"),
+    ),
+    ("https://boards.greenhouse.io/embed/job_app?for=acme", None),
+    ("https://boards.greenhouse.io/embed/job_app?token=4001", None),
+    ("https://boards.greenhouse.io/acme/jobs/40%2F01", None),
+    ("https://boards.greenhouse.io/acme/jobs", None),
+    ("https://boards.greenhouse.io/acme/other/4001", None),
+    ("https://boards-api.greenhouse.io/v1/boards/acme/jobs/4001", None),
+]
+
+
+@pytest.mark.parametrize(("url", "expected"), JOB_LINKS)
+def test_job_from_url(url: str, expected: tuple[str, str, str] | None) -> None:
+    parts = split_url(url)
+    assert parts is not None
+    assert INFO.job_from_url(parts) == expected
+    found = board_from_job_url(url)
+    assert (found[1:] if found else None) == expected
+
+
+@pytest.mark.parametrize(
+    ("host", "path", "feed"),
+    [
+        ("boards-api.greenhouse.io", "/v1/boards/acme/jobs", True),
+        ("boards-api.greenhouse.io", "/anything", True),
+        ("boards.greenhouse.io", "/acme", False),
+        ("job-boards.greenhouse.io", "/v1/boards/acme/jobs", False),
+        ("greenhouse.example.test", "/v1/boards/acme/jobs", False),
+    ],
+)
+def test_is_feed_url(host: str, path: str, feed: bool) -> None:
+    assert INFO.is_feed_url(host, path) is feed

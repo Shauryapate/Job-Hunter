@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -40,10 +40,11 @@ from jobhunter.sources.base import (
 )
 from jobhunter.sources.careers_page import CareersPageSource, careers_source_key
 from jobhunter.sources.jsonld import stable_id
+from jobhunter.sources.registry import build_sources
 from tests.pipeline.conftest import USER_ID
 from tests.pipeline.test_run import FakeGetter as SiteGetter
 from tests.pipeline.test_run import Run, factory, jsonld_page, make_cfg
-from tests.sources.conftest import FakeClock
+from tests.sources.conftest import FakeClock, FakeSite, MakeClient
 from tests.sources.test_base import BRACKET_LINKS, ODD_HOST_LINKS, PORT_AND_HOST_LINKS
 
 PAGES = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "pages"
@@ -64,8 +65,12 @@ class FakeGetter:
         self.responses = responses
         self.calls: list[str] = []
 
-    def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
+    def get(
+        self, url: str, *, accept: str = "*/*", stay: Callable[[str], bool] | None = None
+    ) -> FetchResult:
         self.calls.append(url)
+        if stay is not None and not stay(url):
+            raise AssertionError("a feed read asked for a URL its stay refuses")
         item = self.responses[url]
         if isinstance(item, Exception):
             raise item
@@ -643,10 +648,10 @@ def test_every_job_link_landing_on_workday_gives_not_read_system(cfg: SourcesCon
     assert result.detected is not None and result.detected.system == "workday"
 
 
+# Contract change (T5, design 3.5): kestrel.teamtailor.com/jobs and apply.workable.com/kestrel/
+# are boards we read now; they delegate (test below). The other hosted systems are still pages.
 HOSTED_SYSTEMS = {
-    "teamtailor": "https://kestrel.teamtailor.com/jobs",
     "recruitee": "https://kestrel.recruitee.com/",
-    "workable": "https://apply.workable.com/kestrel/",
     "freshteam": "https://kestrel.freshteam.com/jobs",
     "zohorecruit": "https://kestrel.zohorecruit.in/jobs/Careers",
     "successfactors": "https://career5.successfactors.eu/career?company=kestrel",
@@ -671,6 +676,90 @@ def test_other_hosted_systems_are_read_like_any_careers_page(
     assert [job.title for job in result.jobs] == ["Data Analyst"]
     assert result.error_kind is None and result.complete
     assert result.detected is not None and result.detected.system == system
+
+
+NEW_BOARDS = {
+    "pinpoint": ("https://kestrel.pinpointhq.com/", "kestrel"),
+    "teamtailor": ("https://kestrel.teamtailor.com/jobs", "kestrel.teamtailor.com"),
+    "workable": ("https://apply.workable.com/kestrel/", "kestrel"),
+}
+
+
+@pytest.mark.parametrize(("system", "url", "token"), [(k, *v) for k, v in NEW_BOARDS.items()])
+@pytest.mark.parametrize("where", ["careers url", "link on the page"])
+def test_a_careers_page_on_or_linking_a_new_board_delegates_to_its_adapter(
+    cfg: SourcesConfig, system: AtsKind, url: str, token: str, where: str
+) -> None:
+    """AC 15: a page that is, or links to exactly one, Pinpoint, Teamtailor or Workable board
+    goes to that adapter with the board's token; the page itself is read once."""
+    page = url if where == "careers url" else CAREERS
+    spec = CompanySpec(slug="kestrel", name="Kestrel Labs", careers_url=page)
+    body = "<main>Jobs</main>" if where == "careers url" else f'<a href="{url}">Jobs</a>'
+    adapter = FakeAdapter(system, SourceResult(complete=True, pages_fetched=1))
+    getter = FakeGetter({page: html_result(body, url=page)})
+    result = source(cfg, {system: adapter}).fetch(spec, getter)
+    assert getter.calls == [page]
+    assert [(s.ats, s.ats_token) for s in adapter.specs] == [(system, token)]
+    assert result.complete and result.pages_fetched == 2
+    assert result.detected == DetectedBoard(system=system, token=token)
+
+
+ATS = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "ats"
+WORKABLE_WWW = "https://www.workable.com/api/accounts/kestrel-labs?details=true"
+WORKABLE_APPLY = "https://apply.workable.com/api/v1/widget/accounts/kestrel-labs?details=true"
+REAL_BOARDS: dict[str, tuple[str, str, Callable[[FakeSite], None]]] = {
+    "pinpoint": (
+        "https://lumenridge.pinpointhq.com/",
+        "lumenridge",
+        lambda site: site.add(
+            "https://lumenridge.pinpointhq.com/postings.json",
+            content=(ATS / "pinpoint_board.json").read_bytes(),
+            headers={"content-type": "application/json"},
+        ),
+    ),
+    "teamtailor": (
+        "https://kestrel.teamtailor.com/jobs",
+        "kestrel.teamtailor.com",
+        lambda site: site.add(
+            "https://kestrel.teamtailor.com/jobs.rss?per_page=100&offset=0",
+            content=(ATS / "teamtailor_board.xml").read_bytes(),
+            headers={"content-type": "application/rss+xml"},
+        ),
+    ),
+    "workable": (
+        "https://apply.workable.com/kestrel-labs/",
+        "kestrel-labs",
+        lambda site: (
+            site.add(WORKABLE_WWW, status_code=302, headers={"location": WORKABLE_APPLY}),
+            site.add(
+                WORKABLE_APPLY,
+                content=(ATS / "workable_account.json").read_bytes(),
+                headers={"content-type": "application/json"},
+            ),
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("system", REAL_BOARDS)
+def test_the_real_registry_reads_a_new_board_linked_from_a_careers_page(
+    cfg: SourcesConfig, fake_site: FakeSite, make_client: MakeClient, system: str
+) -> None:
+    """Design 8.3 Done: delegation to the three new adapters works from a careers page, through
+    build_sources and the PoliteClient (which honours each adapter's stay)."""
+    link, token, serve_feed = REAL_BOARDS[system]
+    fake_site.add(
+        CAREERS,
+        text=f'<main><a href="{link}">Open roles</a></main>',
+        headers={"content-type": "text/html"},
+    )
+    serve_feed(fake_site)
+    careers = build_sources(cfg, lambda title: True)["careers_page"]
+    result = careers.fetch(SPEC, make_client())
+    assert result.error_kind is None and result.complete and result.jobs
+    assert {(job.source_kind, job.source_key) for job in result.jobs} == {(system, token)}
+    assert result.detected == DetectedBoard(system=system, token=token)
+    assert CAREERS in fake_site.urls() and link not in fake_site.urls()  # board page not read
 
 
 def test_a_job_link_that_lands_on_another_hosted_system_is_read(cfg: SourcesConfig) -> None:
@@ -1074,13 +1163,93 @@ def test_a_page_that_links_to_or_embeds_a_system_we_do_not_read_names_it(
 
 
 def test_a_workday_link_beats_a_hosted_system_we_read(cfg: SourcesConfig) -> None:
+    """Contract change (T5, design 3.5 and Q17): the hosted link is a recruitee page now, a
+    system read as a page; a Teamtailor link is a board, which wins (next test)."""
     body = (
-        '<a href="https://zenith.teamtailor.com/jobs">Teams</a>'
+        '<a href="https://zenith.recruitee.com/">Teams</a>'
         '<a href="https://zenith.wd1.myworkdayjobs.com/Careers">Jobs</a>'
     )
     result = source(cfg).fetch(SPEC, FakeGetter({CAREERS: html_result(body)}))
     assert result.error_kind == "not_read_system"
     assert result.detected is not None and result.detected.system == "workday"
+
+
+def test_a_teamtailor_board_and_a_workday_link_delegate_to_teamtailor(cfg: SourcesConfig) -> None:
+    """Design 3.5 / Q17: a board with a token wins over a not-read link, as for Greenhouse."""
+    body = (
+        '<a href="https://zenith.teamtailor.com/jobs">Teams</a>'
+        '<a href="https://zenith.wd1.myworkdayjobs.com/Careers">Jobs</a>'
+    )
+    adapter = FakeAdapter("teamtailor")
+    result = source(cfg, {"teamtailor": adapter}).fetch(
+        SPEC, FakeGetter({CAREERS: html_result(body)})
+    )
+    assert [(s.ats, s.ats_token) for s in adapter.specs] == [
+        ("teamtailor", "zenith.teamtailor.com")
+    ]
+    assert result.error_kind is None
+    assert result.detected == DetectedBoard(system="teamtailor", token="zenith.teamtailor.com")
+
+
+# ------------------------------------- one board per page (design 3.5, review T B4)
+
+TWO_BOARDS = {
+    "teamtailor and pinpoint": (
+        '<a href="https://kestrel.teamtailor.com/jobs">Jobs</a>'
+        '<a href="https://lumenridge.pinpointhq.com/">Our client Lumen Ridge</a>',
+        "teamtailor",
+    ),
+    "two greenhouse boards": (
+        '<a href="https://boards.greenhouse.io/zenith">Jobs</a>'
+        '<a href="https://boards.greenhouse.io/zenithlabs">Sister company</a>',
+        "greenhouse",
+    ),
+    "lever global and eu": (
+        '<a href="https://jobs.lever.co/zenith">Jobs</a>'
+        '<a href="https://jobs.eu.lever.co/zenith">EU jobs</a>',
+        "lever",
+    ),
+    "workable and ashby": (
+        '<a href="https://apply.workable.com/zenith/">Jobs</a>'
+        '<script src="https://jobs.ashbyhq.com/zenith/embed"></script>',
+        "workable",
+    ),
+}
+
+
+@pytest.mark.parametrize(("html", "first"), TWO_BOARDS.values(), ids=TWO_BOARDS)
+def test_a_page_linking_two_boards_delegates_to_none_and_saves_none(
+    cfg: SourcesConfig, html: str, first: str
+) -> None:
+    """AC 15: two different boards on one page (a sister company, a client) -> the page is read
+    as a page, no adapter is asked, and record_check saves no board."""
+    adapters: dict[AtsKind, Source] = {
+        kind: FakeAdapter(kind)
+        for kind in ("greenhouse", "lever", "ashby", "pinpoint", "teamtailor", "workable")
+    }
+    body = f"<main><h1>Careers</h1>{html}</main>"
+    getter = FakeGetter({CAREERS: html_result(body)})
+    result = source(cfg, adapters).fetch(SPEC, getter)
+    assert all(not adapter.specs for adapter in adapters.values())  # type: ignore[attr-defined]
+    assert getter.calls == [CAREERS]
+    assert result.detected == DetectedBoard(system=first)  # named, no token
+    company = Company(user_id=1, slug="zenith", name="Zenith Retail", careers_url=CAREERS)
+    record_check(company, result, datetime(2026, 12, 24, tzinfo=UTC))
+    assert (company.ats, company.ats_token) == (None, None)
+    assert company.detected_system == first
+
+
+def test_the_same_board_linked_twice_still_delegates(cfg: SourcesConfig) -> None:
+    """One board in two spellings (page link and API link, other case) is one board."""
+    body = (
+        '<a href="https://jobs.ashbyhq.com/Zenith">Jobs</a>'
+        '<script src="https://api.ashbyhq.com/posting-api/job-board/zenith"></script>'
+        '<a href="https://jobs.ashbyhq.com/Zenith/9f8e7d6c-0000-1111-2222-333344445555">One</a>'
+    )
+    adapter = FakeAdapter("ashby")
+    result = source(cfg, {"ashby": adapter}).fetch(SPEC, FakeGetter({CAREERS: html_result(body)}))
+    assert [(s.ats, s.ats_token) for s in adapter.specs] == [("ashby", "Zenith")]
+    assert result.detected == DetectedBoard(system="ashby", token="Zenith")
 
 
 RefusedHop = NotReadSystemError  # what PoliteClient raises for a hop onto a not-read system
@@ -1507,3 +1676,121 @@ def test_a_text_job_whose_id_cannot_be_made_costs_only_that_job(
     result = source(cfg).fetch(SPEC, FakeGetter(listing()))
     assert [job.title for job in result.jobs] == ["Machine Learning Engineer"]
     assert result.skipped_invalid == 1 and result.complete and result.error_kind is None
+
+
+# ------------------------------------- JavaScript-only systems (design 2026-12-23 section 6)
+
+KESTREL_SPEC = CompanySpec(slug="kestrel-labs", name="Kestrel Labs", careers_url=KESTREL_URL)
+JS_TEXT = "<p>" + "Kestrel Labs makes made-up sensors for farms in Pune. " * 37 + "</p>"  # 2000+
+JS_MARKERS = {
+    "phenom": '<script src="https://cdn.phenompeople.com/CareerConnectResources/kestrel/app.js">'
+    "</script>",
+    "oraclecloud": '<a href="https://ekst.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/'
+    'sites/CX_1">Openings</a>',
+    "eightfold": '<iframe src="https://kestrel.eightfold.ai/careers"></iframe>',
+    "turbohire": '<a href="https://kestrel.turbohire.co/careers">Openings</a>',
+}
+
+
+def js_page(marker: str, text: str = JS_TEXT, extra: str = "") -> FetchResult:
+    body = f"<html><body><main><h1>Careers</h1>{text}{marker}{extra}</main></body></html>"
+    return html_result(body, url=KESTREL_URL)
+
+
+@pytest.mark.parametrize("text", [JS_TEXT, ""], ids=["long", "short"])
+@pytest.mark.parametrize("system", JS_MARKERS)
+def test_a_javascript_only_page_with_no_jobs_needs_a_browser_and_names_its_system(
+    cfg: SourcesConfig, system: str, text: str
+) -> None:
+    """Acceptance 23: needs_browser with the system named, after exactly one page request, never
+    complete (nothing closes), whatever the text length."""
+    assert len(JS_TEXT) > 2000
+    getter = FakeGetter({KESTREL_URL: js_page(JS_MARKERS[system], text)})
+    result = source(cfg).fetch(KESTREL_SPEC, getter)
+    assert result.error_kind == "needs_browser" and not result.complete and not result.jobs
+    assert result.detected is not None
+    assert (result.detected.system, result.detected.token) == (system, None)
+    assert getter.calls == [KESTREL_URL] and result.pages_fetched == 1
+    company = Company(user_id=1, slug="kestrel-labs", name="Kestrel Labs", careers_url=KESTREL_URL)
+    record_check(company, result, datetime(2026, 12, 24, tzinfo=UTC))
+    assert company.check_status == "needs_manual_check" and company.detected_system == system
+
+
+def test_the_same_long_page_without_the_system_link_has_no_jobs_found(cfg: SourcesConfig) -> None:
+    """The rule keys on the system: without its link the long page is a readable empty page."""
+    getter = FakeGetter({KESTREL_URL: js_page("")})
+    result = source(cfg).fetch(KESTREL_SPEC, getter)
+    assert result.error_kind == "no_jobs_found" and not result.complete
+    assert result.detected is None and getter.calls == [KESTREL_URL]
+
+
+def test_a_javascript_only_page_makes_one_request_through_the_polite_client(
+    cfg: SourcesConfig, fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """robots.txt aside, the careers page is the only request: the system's link is not read."""
+    page = js_page(JS_MARKERS["phenom"])
+    fake_site.add(
+        KESTREL_URL, status_code=200, text=page.text(), headers={"content-type": "text/html"}
+    )
+    result = source(cfg).fetch(KESTREL_SPEC, make_client())
+    assert result.error_kind == "needs_browser"
+    assert fake_site.urls() == ["https://kestrel.example/robots.txt", KESTREL_URL]
+
+
+@pytest.mark.parametrize("system", JS_MARKERS)
+def test_jobs_found_on_a_javascript_only_page_are_a_normal_read(
+    cfg: SourcesConfig, system: str
+) -> None:
+    """The JavaScript-only name never turns a read that found jobs into needs_browser."""
+    posting = json.dumps(kposting("Data Analyst"))
+    marker = JS_MARKERS[system] + f'<script type="application/ld+json">{posting}</script>'
+    result = source(cfg).fetch(KESTREL_SPEC, FakeGetter({KESTREL_URL: js_page(marker)}))
+    assert result.error_kind is None and result.complete
+    assert [job.title for job in result.jobs] == ["Data Analyst"]
+
+
+def test_job_links_on_a_javascript_only_page_are_still_read(cfg: SourcesConfig) -> None:
+    link = "https://kestrel.example/jobs/data-analyst-pune"
+    extra = f'<a href="{link}">Data Analyst</a>'
+    getter = FakeGetter(
+        {
+            KESTREL_URL: js_page(JS_MARKERS["eightfold"], extra=extra),
+            link: html_result("<main>Made-up work at Kestrel Labs.</main>", link),
+        }
+    )
+    result = source(cfg).fetch(KESTREL_SPEC, getter)
+    assert result.error_kind is None and result.complete
+    assert [job.title for job in result.jobs] == ["Data Analyst"]
+    assert getter.calls == [KESTREL_URL, link]
+
+
+def test_a_workday_link_on_a_javascript_only_page_is_still_not_read_system(
+    cfg: SourcesConfig,
+) -> None:
+    """A system we do not read wins: the owner is sent to Workday, as before."""
+    workday = '<a href="https://kestrel.wd3.myworkdayjobs.com/External">Jobs</a>'
+    getter = FakeGetter({KESTREL_URL: js_page(JS_MARKERS["phenom"], extra=workday)})
+    result = source(cfg).fetch(KESTREL_SPEC, getter)
+    assert result.error_kind == "not_read_system" and not result.complete
+    assert result.detected is not None and result.detected.system == "workday"
+    assert getter.calls == [KESTREL_URL]
+
+
+def test_a_javascript_only_page_never_closes_a_job(
+    pipeline: Run, site: SiteGetter, session: Session
+) -> None:
+    """A job read earlier stays open through three needs_browser reads of the page."""
+    cfg = make_cfg([KESTREL])
+    serve(site, kposting("Data Analyst"))
+    pipeline(cfg)
+    (before,) = rows(session).values()
+    site.routes[KESTREL_URL] = js_page(JS_MARKERS["oraclecloud"])
+    for _ in range(3):
+        pipeline(cfg)
+    assert rows(session) == {before[0]: before} and before[3] == "open"
+    company = session.scalars(select(Company)).one()
+    assert (company.check_status, company.last_error_kind) == (
+        "needs_manual_check",
+        "needs_browser",
+    )
+    assert company.detected_system == "oraclecloud"

@@ -37,7 +37,6 @@ from jobhunter.pipeline.normalise import normalise_job
 from jobhunter.pipeline.run import load_locations, load_roles, load_sources
 from jobhunter.pipeline.store import upsert_job
 from jobhunter.sources.base import (
-    ATS_KINDS,
     HttpGetter,
     RawJob,
     SourceKind,
@@ -47,7 +46,7 @@ from jobhunter.sources.base import (
 )
 from jobhunter.sources.http import PoliteClient
 from jobhunter.sources.manual import ManualAddError, raw_job_from_text, raw_job_from_url
-from jobhunter.sources.registry import build_sources
+from jobhunter.sources.registry import build_sources, feed_adapters
 from jobhunter.tracker.decisions import DecisionFilter, decision_filter, entries_for
 
 router = APIRouter(prefix="/jobs")
@@ -312,7 +311,7 @@ def _read(
             message = TEXT_NEEDED if error.kind == "no_jobs_found" else link_message(error.kind)
             raise HTTPException(status_code=422, detail=message) from None
     sources = build_sources(cfg, lambda text: role_family(text, roles) is not None)
-    adapters = {kind: sources[kind] for kind in ATS_KINDS}
+    adapters = feed_adapters(sources)
     client = make_client(cfg)
     try:
         return raw_job_from_url(body.url, client, cfg, adapters)

@@ -176,7 +176,7 @@ def test_blank_optional_fields_are_null(client: TestClient, config_dir: Path) ->
             {"careers_url": "https://in.indeed.com/cmp/globex"},
             "This site cannot be read by the app.",
         ),
-        ({"ats": "greenhouse"}, "Greenhouse, Lever and Ashby need the board token."),
+        ({"ats": "greenhouse"}, "This hiring system needs the board name."),
     ],
 )
 def test_a_bad_or_denied_link_gives_422(

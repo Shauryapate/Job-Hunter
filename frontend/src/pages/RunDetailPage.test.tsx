@@ -3,8 +3,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
 import type { RunCompanyLine } from "../api/types";
-import { makeCounts, makeRunDetail } from "../test/fixtures";
-import RunDetailPage, { resultText } from "./RunDetailPage";
+import { resultText } from "../components/reasons";
+import { makeAtsKinds, makeCounts, makeMeta, makeRunDetail } from "../test/fixtures";
+import RunDetailPage from "./RunDetailPage";
 
 vi.mock("../api/client");
 const api = vi.mocked(client);
@@ -21,6 +22,7 @@ function renderPage(pollMs = 20, path = "/runs/11") {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.getMeta.mockResolvedValue(makeMeta());
 });
 
 describe("RunDetailPage", () => {
@@ -37,9 +39,27 @@ describe("RunDetailPage", () => {
     expect(api.getRun).toHaveBeenCalledWith(11);
     expect(screen.getByText(/20 read, 4 new, 2 closed/)).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "acme-analytics" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Greenhouse" })).toBeInTheDocument();
+    expect(screen.getByText("Greenhouse", { selector: ".chip" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Failed: the page was not found." })).toBeInTheDocument();
-    expect(screen.getByText("beta-labs: http_404")).toBeInTheDocument();
+    expect(screen.getByText("beta-labs: The page was not found.")).toBeInTheDocument();
+    expect(screen.queryByText(/http_404/)).not.toBeInTheDocument();
     expect(screen.getByText(/Started 15 Dec 2026, 9:30 .*IST/i)).toBeInTheDocument();
+  });
+
+  it("shows each run error in words, never the raw code", async () => {
+    api.getRun.mockResolvedValue(
+      makeRunDetail({
+        errors: [
+          { slug: "kestrel-labs", kind: "robots_unreachable" },
+          { slug: null, kind: "run_time_limit" },
+        ],
+      }),
+    );
+    renderPage();
+    expect(await screen.findByText("kestrel-labs: The site's robots.txt could not be read.")).toBeInTheDocument();
+    expect(screen.getByText("run: The run reached its time limit.")).toBeInTheDocument();
+    expect(screen.queryByText(/robots_unreachable|run_time_limit/)).not.toBeInTheDocument();
   });
 
   it("shows empty parts of a new run", async () => {
@@ -131,28 +151,40 @@ describe("RunDetailPage", () => {
 });
 
 function line(status: RunCompanyLine["status"], error_kind: string | null): RunCompanyLine {
-  return { slug: "acme", kind: "careers_page", status, fetched: 0, kept: 0, new: 0, closed: 0, error_kind };
+  return { slug: "kestrel-labs", kind: "careers_page", status, fetched: 0, kept: 0, new: 0, closed: 0, error_kind };
 }
 
-describe("resultText", () => {
-  it.each([
-    [line("ok", null), "OK"],
-    [{ ...line("ok", null), detected: "greenhouse" }, "OK"],
-    [line("needs_check", "not_read_system"), "Needs manual check: jobs are on a hiring system, which JobHunter does not read."],
-    [{ ...line("needs_check", "not_read_system"), detected: "smartrecruiters" }, "Needs manual check: jobs are on SmartRecruiters, which JobHunter does not read."],
-    [{ ...line("needs_check", "not_read_system"), detected: "teamtailor" }, "Needs manual check: jobs are on teamtailor, which JobHunter does not read."],
-    [{ ...line("needs_check", "needs_browser"), detected: "phenom" }, "Needs manual check: the page shows its jobs only with JavaScript, which JobHunter does not run. Hiring system found: phenom."],
-    [line("needs_check", "no_jobs_found"), "Needs manual check: no jobs were found on the careers page."],
-    [line("needs_check", "login_required"), "Needs manual check: the site refused our robot or needs a login."],
-    [line("needs_check", "too_large"), "Needs manual check: the page or job board is too big to read."],
-    [line("needs_check", "board_not_found"), "Needs manual check: the job board was not found. Check the board name."],
-    [line("needs_check", "something_new"), "Needs manual check (something_new)"],
-    [line("failed", "timeout"), "Failed: the site did not answer in time."],
-    [line("failed", "internal"), "Failed: a JobHunter bug. See the log."],
-    [line("failed", "bad_json"), "Failed (bad_json)"],
-    [line("skipped", "run_page_cap"), "Skipped: the run reached its page limit."],
-    [line("skipped", "no_source"), "Skipped: no careers link or job board is set."],
-  ])("%o", (input, expected) => {
-    expect(resultText(input)).toBe(expected);
+describe("RunDetailPage reasons", () => {
+  it("names a JavaScript-only system with the same words as the reasons helper", async () => {
+    const phenom = { ...line("needs_check", "needs_browser"), detected: "phenom" };
+    api.getRun.mockResolvedValue(makeRunDetail({ companies: [phenom], errors: [] }));
+    renderPage();
+    const words = "Needs manual check: jobs are on Phenom, whose job list needs JavaScript, which JobHunter does not run.";
+    expect(await screen.findByRole("cell", { name: words })).toBeInTheDocument();
+    expect(resultText(phenom, makeAtsKinds())).toBe(words);
+  });
+
+  it("shows an empty feed read as Lists no jobs, not as an error", async () => {
+    const empty = { ...line("needs_check", "no_jobs_found"), kind: "pinpoint" };
+    api.getRun.mockResolvedValue(makeRunDetail({ companies: [empty], errors: [] }));
+    renderPage();
+    const cell = await screen.findByRole("cell", { name: "Lists no jobs: the job board lists no jobs right now; needs a check." });
+    expect(cell.querySelector(".status-red")).toBeNull();
+    expect(screen.queryByText(/no jobs were found on the careers page/)).not.toBeInTheDocument();
+  });
+
+  it("takes feed system names from meta", async () => {
+    const teamtailor = { ...line("needs_check", "not_read_system"), detected: "teamtailor" };
+    api.getMeta.mockResolvedValue({ ...makeMeta(), ats_kinds: [{ key: "teamtailor", label: "Team Tailor (meta)", may_close: false }] });
+    api.getRun.mockResolvedValue(makeRunDetail({ companies: [teamtailor], errors: [] }));
+    renderPage();
+    expect(await screen.findByText(/jobs are on Team Tailor \(meta\)/)).toBeInTheDocument();
+  });
+
+  it("still shows the log when meta cannot be read", async () => {
+    api.getMeta.mockRejectedValue(new Error("Cannot reach the backend."));
+    api.getRun.mockResolvedValue(makeRunDetail());
+    renderPage();
+    expect(await screen.findByRole("cell", { name: "Failed: the page was not found." })).toBeInTheDocument();
   });
 });

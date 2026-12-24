@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 
 from jobhunter.pipeline.config import SourcesConfig, load_sources_config
-from jobhunter.sources.ashby import AshbySource
+from jobhunter.sources.ashby import INFO, AshbySource
 from jobhunter.sources.base import CompanySpec, FetchError, FetchResult, SourceResult
+from jobhunter.sources.detect import board_from_job_url, detect_board
+from jobhunter.sources.urls import split_url
 from tests.sources.conftest import FakeSite, MakeClient
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "ats"
@@ -391,3 +393,143 @@ def test_a_board_over_the_feed_limit_is_too_large(
     fake_site.add(URL, content=body, headers={"content-type": "application/json"})
     result = AshbySource(cfg).fetch(SPEC, make_client(max_feed_mb=1))
     assert result.error_kind == "too_large" and not result.complete and result.jobs == []
+
+
+# ------------------------------------------------- probe and host rules (design 2.2 C, 4.2)
+
+
+def test_probe_counts_only_listed_jobs(cfg: SourcesConfig, board: Any) -> None:
+    getter = FakeGetter({URL: ok(board)})
+    probe = AshbySource(cfg).probe("NorthwindData", getter)
+    assert probe.status == "found" and probe.system == "ashby" and probe.token == "NorthwindData"
+    assert probe.job_count == 4  # the unlisted job is not part of the public list
+    assert not probe.more and probe.board_name is None and probe.error_kind is None
+    assert probe.sample_titles == ["Analytics Engineer", "Support Analyst", "Reporting Analyst"]
+    assert "Hidden Role" not in probe.sample_titles
+    assert probe.board_url == "https://jobs.ashbyhq.com/NorthwindData"
+    assert getter.calls == [URL]  # the same call as a full read, so the cache serves both
+
+
+def test_probe_keeps_at_most_the_configured_sample_titles(cfg: SourcesConfig, board: Any) -> None:
+    few = cfg.model_copy(update={"finder": cfg.finder.model_copy(update={"sample_titles": 1})})
+    probe = AshbySource(few).probe("NorthwindData", FakeGetter({URL: ok(board)}))
+    assert probe.sample_titles == ["Analytics Engineer"]
+
+
+@pytest.mark.parametrize("body", [{"jobs": []}, {"jobs": [{"title": "Hidden", "isListed": False}]}])
+def test_probe_without_listed_jobs_is_empty(cfg: SourcesConfig, body: Any) -> None:
+    probe = AshbySource(cfg).probe("NorthwindData", FakeGetter({URL: ok(body)}))
+    assert probe.status == "empty" and probe.job_count == 0 and probe.sample_titles == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "kind"),
+    [
+        (FetchError("http_404", 404), "not_found", "board_not_found"),
+        (FetchError("timeout"), "unsure", "timeout"),
+        (FetchError("login_required", 403), "unsure", "login_required"),
+        (ok([]), "unsure", "schema"),
+        (ok({"jobs": {}}), "unsure", "schema"),
+        (ok(b"<html>"), "unsure", "bad_json"),
+    ],
+)
+def test_probe_errors(
+    cfg: SourcesConfig, answer: FetchResult | Exception, status: str, kind: str
+) -> None:
+    probe = AshbySource(cfg).probe("NorthwindData", FakeGetter({URL: answer}))
+    assert probe.status == status and probe.error_kind == kind and probe.job_count is None
+
+
+@pytest.mark.parametrize(("token", "kind"), [("", "board_not_found"), ("a/b", "bad_url")])
+def test_probe_with_a_bad_name_is_unsure_and_asks_nothing(
+    cfg: SourcesConfig, token: str, kind: str
+) -> None:
+    getter = FakeGetter({})
+    probe = AshbySource(cfg).probe(token, getter)
+    assert probe.status == "unsure" and probe.error_kind == kind and getter.calls == []
+
+
+def test_probe_never_raises(cfg: SourcesConfig, caplog: pytest.LogCaptureFixture) -> None:
+    class Broken:
+        def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
+            raise RuntimeError("secret page text")
+
+    probe = AshbySource(cfg).probe("NorthwindData", Broken())
+    assert probe.status == "unsure" and probe.error_kind == "internal"
+    assert "secret" not in caplog.text and "http" not in caplog.text
+
+
+def test_fetch_one_takes_the_common_region_keyword_and_ignores_it(
+    cfg: SourcesConfig, board: Any
+) -> None:
+    getter = FakeGetter({URL: ok(board)})
+    job = AshbySource(cfg).fetch_one("NorthwindData", "7f3e0000-0001", getter, region="eu")
+    assert job is not None and job.external_id == "7f3e0000-0001"
+    assert getter.calls == [URL]
+
+
+def test_info_names_the_adapter(cfg: SourcesConfig, board: Any) -> None:
+    assert INFO.kind == "ashby" and INFO.label == "Ashby"
+    source = INFO.make(cfg, lambda title: False)
+    assert isinstance(source, AshbySource) and source.kind == "ashby"
+    assert len(source.fetch(SPEC, FakeGetter({URL: ok(board)})).jobs) == 3  # no title filter
+    assert INFO.board_page_url("acme", "eu") == "https://jobs.ashbyhq.com/acme"
+    assert INFO.candidates("northwind-data") == ["northwind-data", "northwinddata"]
+    assert INFO.candidates("northwind") == ["northwind"]
+
+
+ASHBY_BOARD_LINKS: list[tuple[str, str | None]] = [
+    ("https://jobs.ashbyhq.com/acme", "acme"),
+    ("https://jobs.ashbyhq.com/acme/7f3e0000-0001", "acme"),
+    ("https://JOBS.ashbyhq.com/Acme", "Acme"),
+    ("https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true", "acme"),
+    ("https://api.ashbyhq.com/posting-api/job-board/a%20b", None),
+    ("https://api.ashbyhq.com/posting-api/other", None),
+    ("https://jobs.ashbyhq.com/", None),
+    ("https://jobs.ashbyhq.com/assets/x.js", None),
+    ("https://ashbyhq.com/acme", None),
+]
+
+
+@pytest.mark.parametrize(("url", "token"), ASHBY_BOARD_LINKS)
+def test_board_from_url(url: str, token: str | None) -> None:
+    parts = split_url(url)
+    assert parts is not None
+    found = INFO.board_from_url(parts)
+    assert (found.token if found else None) == token
+    assert found is None or (found.system == "ashby" and found.region == "global")
+    detected = detect_board(url, "")  # the same answer as the careers-page detector
+    assert (detected.token if detected and detected.system == "ashby" else None) == token
+
+
+ASHBY_JOB_LINKS: list[tuple[str, tuple[str, str, str] | None]] = [
+    ("https://jobs.ashbyhq.com/acme/7f3e0000-0001", ("acme", "7f3e0000-0001", "global")),
+    (
+        "https://jobs.ashbyhq.com/acme/7f3e0000-0001/application",
+        ("acme", "7f3e0000-0001", "global"),
+    ),
+    ("https://jobs.ashbyhq.com/acme", None),
+    ("https://jobs.ashbyhq.com/acme/a_b", None),
+    ("https://api.ashbyhq.com/acme/7f3e0000-0001", None),
+]
+
+
+@pytest.mark.parametrize(("url", "expected"), ASHBY_JOB_LINKS)
+def test_job_from_url(url: str, expected: tuple[str, str, str] | None) -> None:
+    parts = split_url(url)
+    assert parts is not None
+    assert INFO.job_from_url(parts) == expected
+    found = board_from_job_url(url)
+    assert (found[1:] if found else None) == expected
+
+
+@pytest.mark.parametrize(
+    ("host", "path", "feed"),
+    [
+        ("api.ashbyhq.com", "/posting-api/job-board/acme", True),
+        ("jobs.ashbyhq.com", "/acme", False),
+        ("ashby.example.test", "/posting-api/job-board/acme", False),
+    ],
+)
+def test_is_feed_url(host: str, path: str, feed: bool) -> None:
+    assert INFO.is_feed_url(host, path) is feed

@@ -4,9 +4,13 @@ import type {
   CompanyOut,
   CompanyPatch,
   CompanyQuery,
+  ConfirmFeedIn,
+  ConfirmFeedOut,
   Decision,
   DecisionOut,
   FactsBank,
+  FindFeedIn,
+  FindFeedOut,
   HealthOut,
   JobDetailOut,
   JobPage,
@@ -70,7 +74,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     headers.set("X-JobHunter", "1");
     res = await fetch(path, { ...init, headers });
   } catch {
-    throw new ApiError("Cannot reach the backend. Start it with ./jh.ps1 dev or ./jh.ps1 up.", 0);
+    throw new ApiError("Cannot reach the backend. Start it with make dev. On Windows use ./jh.ps1 dev.", 0);
   }
   return res;
 }
@@ -160,6 +164,16 @@ export function addCompany(body: CompanyIn): Promise<CompanyOut> {
 
 export function patchCompany(id: number, body: CompanyPatch): Promise<CompanyOut> {
   return json<CompanyOut>(`/api/companies/${id}`, sendJson("PATCH", body));
+}
+
+/** Tries the company's name on the official job feeds. Saves nothing. Can take about a minute. */
+export function findFeed(id: number, body: FindFeedIn = {}): Promise<FindFeedOut> {
+  return json<FindFeedOut>(`/api/companies/${id}/find-feed`, sendJson("POST", body));
+}
+
+/** Saves the board the owner chose, after the server checks it again. */
+export function confirmFeed(id: number, body: ConfirmFeedIn): Promise<ConfirmFeedOut> {
+  return json<ConfirmFeedOut>(`/api/companies/${id}/confirm-feed`, sendJson("POST", body));
 }
 
 export function listRuns(): Promise<RunOut[]> {

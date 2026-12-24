@@ -39,7 +39,7 @@ describe("JobsPage", () => {
     const link = await screen.findByRole("link", { name: "Data Scientist" });
     expect(link).toHaveAttribute("href", "/jobs/7");
     expect(screen.getByText("Acme Analytics")).toBeInTheDocument();
-    expect(screen.getByRole("list")).toHaveTextContent("greenhouse");
+    expect(screen.getByRole("list")).toHaveTextContent("Greenhouse");
   });
 
   it("shows an empty state", async () => {

@@ -74,8 +74,8 @@ describe("Today", () => {
     expect(card.getByText("Company 7")).toBeInTheDocument();
     expect(card.getByText("Tier 1")).toBeInTheDocument();
     expect(card.getByText("Pune")).toBeInTheDocument();
-    expect(card.getByText("hybrid")).toBeInTheDocument();
-    expect(card.getByText("greenhouse")).toBeInTheDocument();
+    expect(card.getByText("Hybrid")).toBeInTheDocument();
+    expect(card.getByText("Greenhouse")).toBeInTheDocument();
     expect(card.getByText("Posted")).toBeInTheDocument();
     expect(card.getByText("1 Dec 2026")).toBeInTheDocument();
     expect(card.getByText(/forecasting models/)).toBeInTheDocument();

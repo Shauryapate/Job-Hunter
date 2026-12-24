@@ -1,87 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getRun } from "../api/client";
-import type { RunCompanyLine, RunDetailOut } from "../api/types";
+import type { AtsKindOut, RunCompanyLine, RunDetailOut } from "../api/types";
+import { useAtsKinds } from "../components/atsKinds";
 import { Icon, type IconName } from "../components/icons";
+import { RUN_STATUS_LABEL, TRIGGER_LABEL, labelOf, sourceLabel } from "../components/labels";
+import { errorWords, resultText } from "../components/reasons";
 import { Badge, ErrorBox, ExternalLink, Loading, PageHeader, Skeleton, errorText, formatDuration, formatIst, safeHttpUrl } from "../components/ui";
 import { RUN_ICON, RUN_TONE } from "./RunsPage";
 import "./RunsPage.css";
 
 export const POLL_MS = 3000;
-
-const SYSTEM_NAMES: Record<string, string> = {
-  workday: "Workday",
-  smartrecruiters: "SmartRecruiters",
-  keka: "Keka",
-  darwinbox: "Darwinbox",
-  greenhouse: "Greenhouse",
-  lever: "Lever",
-  ashby: "Ashby",
-};
-
-/** Why a person must look at the company, in plain words. */
-const NEEDS_CHECK: Record<string, string> = {
-  not_read_system: "jobs are on {system}, which JobHunter does not read.",
-  needs_browser: "the page shows its jobs only with JavaScript, which JobHunter does not run.",
-  no_jobs_found: "no jobs were found on the careers page.",
-  login_required: "the site refused our robot or needs a login.",
-  robots_disallowed: "the site's robots.txt does not allow JobHunter to read it.",
-  crawl_delay_too_long: "the site asks robots to wait too long between requests.",
-  board_not_found: "the job board was not found. Check the board name.",
-  bad_url: "the careers link is not a valid web address.",
-  not_public_host: "the careers link points to a private address.",
-  denied_domain: "this site does not allow robots, so JobHunter never reads it.",
-  too_large: "the page or job board is too big to read.",
-};
-
-/** What went wrong, in plain words. */
-const FAILED: Record<string, string> = {
-  timeout: "the site did not answer in time.",
-  network: "the site could not be reached.",
-  http_5xx: "the site had a server error.",
-  http_404: "the page was not found.",
-  rate_limited: "the site asked JobHunter to slow down.",
-  host_circuit_open: "the site failed too many times in this run.",
-  robots_unreachable: "the site's robots.txt could not be read.",
-  internal: "a JobHunter bug. See the log.",
-};
-
-const SKIPPED: Record<string, string> = {
-  no_source: "no careers link or job board is set.",
-  run_page_cap: "the run reached its page limit.",
-  run_time_limit: "the run reached its time limit.",
-};
-
-const PREFIX: Record<RunCompanyLine["status"], string> = {
-  ok: "OK",
-  needs_check: "Needs manual check",
-  failed: "Failed",
-  skipped: "Skipped",
-};
-
-const WORDS: Record<RunCompanyLine["status"], Record<string, string>> = {
-  ok: {},
-  needs_check: NEEDS_CHECK,
-  failed: FAILED,
-  skipped: SKIPPED,
-};
-
-function systemName(code: string): string {
-  return SYSTEM_NAMES[code] ?? code;
-}
-
-/** The result of one company in plain words, for example
- * "Needs manual check: jobs are on Workday, which JobHunter does not read." */
-export function resultText(line: RunCompanyLine): string {
-  const prefix = PREFIX[line.status];
-  if (!line.error_kind) return prefix;
-  const words = WORDS[line.status][line.error_kind];
-  if (!words) return `${prefix} (${line.error_kind})`;
-  const system = line.detected ? systemName(line.detected) : "a hiring system";
-  const text = `${prefix}: ${words.replace("{system}", system)}`;
-  const named = line.detected && !words.includes("{system}");
-  return named ? `${text} Hiring system found: ${system}.` : text;
-}
 
 const LINE_TONE: Record<RunCompanyLine["status"], "green" | "amber" | "red" | "slate"> = {
   ok: "green",
@@ -97,12 +26,12 @@ const LINE_ICON: Record<RunCompanyLine["status"], IconName> = {
   skipped: "slash-circle",
 };
 
-function Result({ line }: { line: RunCompanyLine }) {
+function Result({ line, kinds }: { line: RunCompanyLine; kinds: readonly AtsKindOut[] }) {
   const link = line.status === "ok" ? null : safeHttpUrl(line.link);
   return (
     <>
       <Badge tone={LINE_TONE[line.status]} icon={LINE_ICON[line.status]}>
-        {resultText(line)}
+        {resultText(line, kinds)}
       </Badge>
       {link && (
         <>
@@ -144,7 +73,7 @@ function DetailSkeleton() {
   );
 }
 
-function CompanyLog({ companies }: { companies: RunCompanyLine[] }) {
+function CompanyLog({ companies, kinds }: { companies: RunCompanyLine[]; kinds: readonly AtsKindOut[] }) {
   return (
     <table className="table table-compact table-sticky run-log" role="table">
       <thead role="rowgroup">
@@ -162,9 +91,9 @@ function CompanyLog({ companies }: { companies: RunCompanyLine[] }) {
         {companies.map((c) => (
           <tr role="row" key={c.slug}>
             <td role="cell" className="company">{c.slug}</td>
-            <td role="cell" className="source">{c.kind ?? "-"}</td>
+            <td role="cell" className="source">{c.kind ? sourceLabel(c.kind, kinds) : "-"}</td>
             <td role="cell" className="result">
-              <Result line={c} />
+              <Result line={c} kinds={kinds} />
             </td>
             <Count value={c.fetched} label="read" />
             <Count value={c.kept} label="kept" />
@@ -183,6 +112,8 @@ export default function RunDetailPage({ pollMs = POLL_MS }: { pollMs?: number })
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const status = run?.status;
+  // System names and feed kinds for the reasons; the log waits for them (or their failure).
+  const kinds = useAtsKinds();
 
   // First load, and a new load when the id changes.
   useEffect(() => {
@@ -240,10 +171,10 @@ export default function RunDetailPage({ pollMs = POLL_MS }: { pollMs?: number })
             tags={
               <>
                 <Badge tone={RUN_TONE[run.status]} icon={RUN_ICON[run.status]}>
-                  {run.status}
+                  {labelOf(RUN_STATUS_LABEL, run.status)}
                 </Badge>
                 {run.dry_run && <span className="chip">dry run</span>}
-                <span className="chip">{run.trigger}</span>
+                <span className="chip">{labelOf(TRIGGER_LABEL, run.trigger)}</span>
               </>
             }
             meta={
@@ -285,7 +216,7 @@ export default function RunDetailPage({ pollMs = POLL_MS }: { pollMs?: number })
                 <ul className="run-lines">
                   {Object.entries(run.by_source).map(([kind, c]) => (
                     <li key={kind}>
-                      <span className="chip run-kind">{kind}</span> {c.fetched} read, {c.new} new, {c.closed} closed
+                      <span className="chip run-kind">{sourceLabel(kind, kinds ?? [])}</span>{` ${c.fetched} read, ${c.new} new, ${c.closed} closed`}
                     </li>
                   ))}
                 </ul>
@@ -302,7 +233,7 @@ export default function RunDetailPage({ pollMs = POLL_MS }: { pollMs?: number })
                     <li key={`${i}-${e.kind}`} className="run-error">
                       <Icon name="cross-circle" />
                       <span>
-                        {e.slug ?? "run"}: {e.kind}
+                        {`${e.slug ?? "run"}: ${errorWords(e.kind, kinds ?? [])}`}
                       </span>
                     </li>
                   ))}
@@ -315,8 +246,10 @@ export default function RunDetailPage({ pollMs = POLL_MS }: { pollMs?: number })
             <h2 className="run-h2">Companies</h2>
             {run.companies.length === 0 ? (
               <p className="run-muted">No companies checked yet.</p>
+            ) : kinds === undefined ? (
+              <p className="run-muted">Loading the companies…</p>
             ) : (
-              <CompanyLog companies={run.companies} />
+              <CompanyLog companies={run.companies} kinds={kinds ?? []} />
             )}
           </section>
         </>

@@ -1,0 +1,81 @@
+{
+  "name": "Kestrel Labs",
+  "description": "Kestrel Labs builds forecasting tools for farm co-operatives.",
+  "jobs": [
+    {
+      "title": "Senior Data Scientist",
+      "shortcode": "KL1A2B3C4D",
+      "code": "",
+      "employment_type": "Full-time",
+      "telecommuting": false,
+      "department": "Data Science",
+      "url": "https://apply.workable.com/j/KL1A2B3C4D",
+      "shortlink": "https://apply.workable.com/j/KL1A2B3C4D",
+      "application_url": "https://apply.workable.com/j/KL1A2B3C4D/apply",
+      "published_on": "2026-12-01",
+      "created_at": "2026-11-30",
+      "country": "India",
+      "city": "Pune",
+      "state": "Maharashtra",
+      "education": "",
+      "experience": "",
+      "function": "",
+      "industry": "",
+      "locations": [
+        {"country": "India", "countryCode": "IN", "city": "Pune", "region": "Maharashtra", "hidden": false},
+        {"country": "Kenya", "countryCode": "KE", "city": "Nairobi", "region": null, "hidden": true}
+      ],
+      "description": "<p>Build forecasting models &amp; data pipelines.</p><ul><li>Python</li><li>Use the &lt;b&gt; tag in reports</li></ul>"
+    },
+    {
+      "title": "Machine Learning Engineer - Remote",
+      "shortcode": "KL5E6F7G8H",
+      "code": "",
+      "employment_type": "Contract",
+      "telecommuting": true,
+      "department": "Platform",
+      "url": "https://apply.workable.com/j/KL5E6F7G8H",
+      "shortlink": "https://apply.workable.com/j/KL5E6F7G8H",
+      "application_url": "https://apply.workable.com/j/KL5E6F7G8H/apply",
+      "published_on": "2026-12-10",
+      "created_at": "2026-12-09",
+      "country": "Iceland",
+      "city": "",
+      "state": "",
+      "locations": [
+        {"country": "Iceland", "countryCode": "IS", "city": "", "region": null, "hidden": true}
+      ],
+      "description": "<p>Ship models to production.</p>"
+    },
+    {
+      "title": "Analytics Lead",
+      "shortcode": "KL9J0K1L2M",
+      "code": "",
+      "employment_type": "Full-time",
+      "workplace_type": "hybrid",
+      "department": "",
+      "url": "not a link",
+      "shortlink": "https://apply.workable.com/j/KL9J0K1L2M",
+      "application_url": "javascript:void(0)",
+      "published_on": "not a date",
+      "created_at": "2026-11-02T09:30:00+05:30",
+      "country": "India",
+      "city": "Bengaluru",
+      "state": "Karnataka",
+      "description": "&lt;p&gt;Lead the analytics team.&lt;/p&gt;",
+      "requirements": "<p>Five years of SQL.</p>"
+    },
+    {
+      "title": "Data Engineer",
+      "shortcode": "KLN0LINK99",
+      "code": "",
+      "employment_type": "Full-time",
+      "telecommuting": false,
+      "department": "Data",
+      "published_on": "2026-12-05",
+      "country": "India",
+      "city": "Chennai",
+      "state": "Tamil Nadu"
+    }
+  ]
+}

@@ -2,16 +2,17 @@ import { useCallback, useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { addManualJob, getMeta, listJobs } from "../api/client";
-import type { DecisionFilter, JobOut, JobPage, JobQuery, ManualJobOut, MetaOut } from "../api/types";
+import type { AtsKindOut, DecisionFilter, JobOut, JobPage, JobQuery, ManualJobOut, MetaOut } from "../api/types";
 import { DECISION_FILTER_OPTIONS, DecisionTag } from "../components/decisions";
 import { Icon } from "../components/icons";
+import { JOB_STATUS_LABEL, WORKPLACE_LABEL, labelOf, labelOptions, sourceLabel, sourceLabels } from "../components/labels";
 import { Badge, Empty, ErrorBox, Loading, PageHeader, Skeleton, TierTag, errorText, formatIstParts } from "../components/ui";
 import "./JobsPage.css";
 
 const PAGE_SIZE = 25;
-const WORKPLACES = ["remote", "hybrid", "onsite"] as const;
+const WORKPLACE_OPTIONS = labelOptions(WORKPLACE_LABEL).filter((o) => o.value !== "unknown");
 
-function JobRow({ job }: { job: JobOut }) {
+function JobRow({ job, kinds }: { job: JobOut; kinds: readonly AtsKindOut[] }) {
   const found = formatIstParts(job.first_seen_at);
   const closed = job.status === "closed";
   return (
@@ -27,7 +28,7 @@ function JobRow({ job }: { job: JobOut }) {
           <span className="job-company">{job.company_name}</span>
           {closed && (
             <Badge tone="slate" icon="minus-circle">
-              closed
+              {labelOf(JOB_STATUS_LABEL, job.status)}
             </Badge>
           )}
           <DecisionTag decision={job.decision} />
@@ -35,11 +36,11 @@ function JobRow({ job }: { job: JobOut }) {
       </div>
       <div className="cell-place">
         <span className="place-city">{job.cities.length > 0 ? job.cities.join(", ") : job.location_raw}</span>
-        {job.workplace !== "unknown" && <span className="place-work">{job.workplace}</span>}
+        {job.workplace !== "unknown" && <span className="place-work">{labelOf(WORKPLACE_LABEL, job.workplace)}</span>}
       </div>
       <div className="cell-source">
         <span className="sr-only">Source </span>
-        {job.source_kinds.join(", ")}
+        {sourceLabels(job.source_kinds, kinds)}
       </div>
       <div className="cell-found">
         <span className="found-word">Found </span>
@@ -252,7 +253,7 @@ export default function JobsPage() {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   }, []);
-  const opts = (items: string[], all: string) => [{ value: "", label: all }, ...items.map((i) => ({ value: i, label: i }))];
+  const kinds = meta?.ats_kinds ?? [];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   const hasRows = !error && data !== null && data.items.length > 0;
   const status = filters.status ?? "open";
@@ -293,8 +294,7 @@ export default function JobsPage() {
             isSet={status !== "open"}
             onChange={(v) => change({ status: v as JobQuery["status"] })}
             options={[
-              { value: "open", label: "Open" },
-              { value: "closed", label: "Closed" },
+              ...labelOptions(JOB_STATUS_LABEL),
               { value: "all", label: "All" },
             ]}
           />
@@ -305,14 +305,14 @@ export default function JobsPage() {
             onChange={(v) => change({ decision: v as DecisionFilter })}
             options={DECISION_FILTER_OPTIONS}
           />
-          <Select label="Source" value={filters.source ?? ""} isSet={Boolean(filters.source)} onChange={(v) => change({ source: v })} options={opts(meta?.source_kinds ?? [], "Any source")} />
-          <Select label="City" value={filters.city ?? ""} isSet={Boolean(filters.city)} onChange={(v) => change({ city: v })} options={opts(meta?.cities ?? [], "Any city")} />
+          <Select label="Source" value={filters.source ?? ""} isSet={Boolean(filters.source)} onChange={(v) => change({ source: v })} options={[{ value: "", label: "Any source" }, ...(meta?.source_kinds ?? []).map((k) => ({ value: k, label: sourceLabel(k, kinds) }))]} />
+          <Select label="City" value={filters.city ?? ""} isSet={Boolean(filters.city)} onChange={(v) => change({ city: v })} options={[{ value: "", label: "Any city" }, ...(meta?.cities ?? []).map((c) => ({ value: c, label: c }))]} />
           <Select
             label="Workplace"
             value={filters.workplace ?? ""}
             isSet={Boolean(filters.workplace)}
             onChange={(v) => change({ workplace: v as JobQuery["workplace"] })}
-            options={opts([...WORKPLACES], "Any workplace")}
+            options={[{ value: "", label: "Any workplace" }, ...WORKPLACE_OPTIONS]}
           />
           <Select
             label="Role family"
@@ -339,7 +339,7 @@ export default function JobsPage() {
           <LedgerHead />
           <ul className="ledger jobs-ledger" aria-busy={loading ? "true" : undefined}>
             {data.items.map((j) => (
-              <JobRow key={j.id} job={j} />
+              <JobRow key={j.id} job={j} kinds={kinds} />
             ))}
           </ul>
           <nav aria-label="Pages" className="pager">

@@ -100,7 +100,8 @@ def company_spec(company: Company) -> CompanySpec:
 
 
 def source_kind_for(spec: CompanySpec) -> SourceKind | None:
-    """greenhouse, lever or ashby with a token: that adapter; else a careers link; else None."""
+    """A hiring-system kind (any of the six in ATS_KINDS) with a token: that adapter; else a
+    careers link; else None."""
     for kind in ATS_KINDS:
         if spec.ats == kind and spec.ats_token:
             return kind

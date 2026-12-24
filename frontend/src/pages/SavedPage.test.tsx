@@ -99,7 +99,7 @@ describe("Saved jobs", () => {
   it("marks a saved job that closed", async () => {
     api.listTracker.mockResolvedValue(makeJobPage([saved({ status: "closed" })]));
     renderSaved();
-    expect(await screen.findByText("closed")).toBeInTheDocument();
+    expect(await screen.findByText("Closed")).toBeInTheDocument();
   });
 
   it("pages through the list", async () => {

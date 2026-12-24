@@ -290,7 +290,7 @@ companies:
   status: unverified
 - name: Haptik
   slug: haptik
-  careers_url: https://www.haptik.ai/careers
+  careers_url: https://haptik.freshteam.com/jobs
   ats: freshteam
   ats_token: null
   ats_region: global
@@ -409,7 +409,7 @@ companies:
   status: unverified
 - name: Slice
   slug: slice
-  careers_url: https://slice.bank.in/careers
+  careers_url: https://slice.bank.in/careers/open-positions
   ats: unknown
   ats_token: null
   ats_region: global
@@ -419,7 +419,7 @@ companies:
   status: unverified
 - name: Navi
   slug: navi
-  careers_url: https://navi.com/careers
+  careers_url: https://navi.com/careers/jobs
   ats: unknown
   ats_token: null
   ats_region: global
@@ -440,7 +440,7 @@ companies:
   status: unverified
 - name: MoEngage
   slug: moengage
-  careers_url: https://www.moengage.com/careers/
+  careers_url: https://careers.kula.ai/moengage
   ats: unknown
   ats_token: null
   ats_region: global
@@ -471,7 +471,7 @@ companies:
   status: unverified
 - name: PromptQL (Hasura)
   slug: hasura
-  careers_url: https://promptql.io/careers
+  careers_url: https://jobs.gem.com/promptql
   ats: unknown
   ats_token: null
   ats_region: global
@@ -502,7 +502,7 @@ companies:
   status: unverified
 - name: Cashfree Payments
   slug: cashfree
-  careers_url: https://www.cashfree.com/careers/
+  careers_url: https://careers.kula.ai/cashfree
   ats: unknown
   ats_token: null
   ats_region: global
@@ -522,7 +522,7 @@ companies:
   status: unverified
 - name: Innovaccer
   slug: innovaccer
-  careers_url: https://innovaccer.com/careers
+  careers_url: https://innovaccer.ai/careers/jobs
   ats: unknown
   ats_token: null
   ats_region: global
@@ -563,7 +563,7 @@ companies:
   status: unverified
 - name: Neysa
   slug: neysa
-  careers_url: https://neysa.ai/careers/
+  careers_url: https://neysa.ai/careers/job-openings/
   ats: unknown
   ats_token: null
   ats_region: global
@@ -616,7 +616,7 @@ companies:
   status: unverified
 - name: Acko
   slug: acko
-  careers_url: https://www.acko.com/careers/
+  careers_url: https://www.acko.com/careers/jobs/
   ats: unknown
   ats_token: null
   ats_region: global
@@ -664,7 +664,7 @@ companies:
 - name: Tiger Analytics
   slug: tiger-analytics
   careers_url: https://www.tigeranalytics.com/careers/
-  ats: workable
+  ats: null
   ats_token: null
   ats_region: global
   category: analytics
@@ -703,7 +703,7 @@ companies:
   status: unverified
 - name: Thoughtworks
   slug: thoughtworks
-  careers_url: https://www.thoughtworks.com/careers
+  careers_url: https://www.thoughtworks.com/careers/jobs
   ats: unknown
   ats_token: null
   ats_region: global
@@ -718,7 +718,7 @@ companies:
   status: unverified
 - name: Sigmoid
   slug: sigmoid
-  careers_url: https://www.sigmoid.com/careers/
+  careers_url: https://www.sigmoid.com/careers/current-openings/
   ats: unknown
   ats_token: null
   ats_region: global
@@ -776,7 +776,7 @@ companies:
   status: unverified
 - name: Evalueserve
   slug: evalueserve
-  careers_url: https://www.evalueserve.com/careers/
+  careers_url: https://www.evalueserve.com/jobs/
   ats: unknown
   ats_token: null
   ats_region: global
@@ -790,7 +790,7 @@ companies:
 - name: EXL Service
   slug: exl-service
   careers_url: https://www.exlservice.com/careers
-  ats: oracle
+  ats: oraclecloud
   ats_token: null
   ats_region: global
   category: analytics
@@ -891,7 +891,7 @@ companies:
 - name: JPMorgan Chase
   slug: jpmorgan-chase
   careers_url: https://www.jpmorganchase.com/careers
-  ats: oracle
+  ats: oraclecloud
   ats_token: null
   ats_region: global
   category: gcc
@@ -1234,7 +1234,7 @@ companies:
 - name: Verisk
   slug: verisk
   careers_url: https://www.verisk.com/careers/
-  ats: oracle
+  ats: oraclecloud
   ats_token: null
   ats_region: global
   category: gcc
@@ -1246,7 +1246,7 @@ companies:
 - name: KPMG India
   slug: kpmg-india
   careers_url: https://kpmg.com/in/en/careers.html
-  ats: oracle
+  ats: oraclecloud
   ats_token: null
   ats_region: global
   category: consulting
@@ -1290,7 +1290,7 @@ companies:
 - name: BCG
   slug: bcg
   careers_url: https://careers.bcg.com/global/en/
-  ats: eightfold
+  ats: phenom
   ats_token: null
   ats_region: global
   category: consulting
@@ -1302,7 +1302,7 @@ companies:
   status: unverified
 - name: Mphasis
   slug: mphasis
-  careers_url: https://www.mphasis.com/home/careers.html
+  careers_url: https://careers.mphasis.com/
   ats: unknown
   ats_token: null
   ats_region: global
@@ -1410,7 +1410,7 @@ companies:
   slug: hugging-face
   careers_url: https://apply.workable.com/huggingface/
   ats: workable
-  ats_token: null
+  ats_token: huggingface
   ats_region: global
   category: remote_first
   cities:
@@ -1596,7 +1596,7 @@ companies:
   status: unverified
 - name: Rippling
   slug: rippling
-  careers_url: https://www.rippling.com/careers
+  careers_url: https://www.rippling.com/careers/open-roles
   ats: unknown
   ats_token: null
   ats_region: global
@@ -1640,7 +1640,7 @@ companies:
 - name: Kotak Mahindra Bank
   slug: kotak-mahindra-bank
   careers_url: https://www.kotak.bank.in/en/about-us/careers.html
-  ats: oracle
+  ats: oraclecloud
   ats_token: null
   ats_region: global
   category: gift_city_fintech
@@ -1662,7 +1662,7 @@ companies:
   status: unverified
 - name: Aditya Birla Capital
   slug: aditya-birla-capital
-  careers_url: https://www.adityabirlacapital.com/careers
+  careers_url: https://www.adityabirlacapital.com/careers/jobs
   ats: unknown
   ats_token: null
   ats_region: global
@@ -1715,7 +1715,7 @@ companies:
   status: unverified
 - name: Crest Data
   slug: crest-data
-  careers_url: https://www.crestdata.ai/careers
+  careers_url: https://www.crestdata.ai/careers/open-positions/
   ats: own_site
   ats_token: null
   ats_region: global
@@ -1766,8 +1766,8 @@ companies:
   status: unverified
 - name: Azilen Technologies
   slug: azilen-technologies
-  careers_url: https://www.azilen.com/career/
-  ats: zoho
+  careers_url: https://azilen.zohorecruit.in
+  ats: zohorecruit
   ats_token: null
   ats_region: global
   category: gujarat_tech
@@ -1817,7 +1817,7 @@ companies:
   status: unverified
 - name: L and T Technology Services
   slug: l-and-t-technology-services
-  careers_url: https://www.ltts.com/careers
+  careers_url: https://www.ltts.com/careers/india
   ats: own_site
   ats_token: null
   ats_region: global

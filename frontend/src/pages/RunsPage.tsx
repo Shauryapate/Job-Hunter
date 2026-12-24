@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { listRuns, startRun } from "../api/client";
 import type { RunOut, RunStatus } from "../api/types";
 import { Icon, type IconName } from "../components/icons";
+import { RUN_STATUS_LABEL, TRIGGER_LABEL, labelOf } from "../components/labels";
 import { Badge, Empty, ErrorBox, Loading, PageHeader, Skeleton, errorText, formatDuration, formatIst } from "../components/ui";
 import "./RunsPage.css";
 
@@ -40,7 +41,7 @@ function RunRow({ r }: { r: RunOut }) {
       <td role="cell" className="col-status">
         <span className="runs-status">
           <Badge tone={RUN_TONE[r.status]} icon={RUN_ICON[r.status]}>
-            {r.status}
+            {labelOf(RUN_STATUS_LABEL, r.status)}
           </Badge>
           {r.dry_run && <span className="chip">dry run</span>}
         </span>
@@ -51,7 +52,7 @@ function RunRow({ r }: { r: RunOut }) {
         </Link>
       </td>
       <td role="cell" className="col-took">{formatDuration(r.duration_ms)}</td>
-      <td role="cell" className="col-trigger">{r.trigger}</td>
+      <td role="cell" className="col-trigger">{labelOf(TRIGGER_LABEL, r.trigger)}</td>
       <td role="cell" className="col-result">
         {`${t.new} new, ${t.updated} updated, ${t.closed} closed, ${t.companies} companies (${t.companies_needs_check ?? 0} need a manual check, ${t.companies_failed} failed)`}
       </td>

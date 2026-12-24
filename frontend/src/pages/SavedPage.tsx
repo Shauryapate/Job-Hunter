@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { decideJob, listTracker, undoDecision } from "../api/client";
 import type { JobOut, JobPage } from "../api/types";
 import { failText, oneAtATime } from "../components/decisions";
+import { JOB_STATUS_LABEL, labelOf } from "../components/labels";
 import {
   Badge,
   Empty,
@@ -157,7 +158,7 @@ export default function SavedPage() {
                   <span className="saved-company">{job.company_name}</span>
                   {job.status === "closed" && (
                     <Badge tone="slate" icon="minus-circle">
-                      closed
+                      {labelOf(JOB_STATUS_LABEL, job.status)}
                     </Badge>
                   )}
                 </div>

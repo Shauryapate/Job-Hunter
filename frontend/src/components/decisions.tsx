@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { decideJob, undoDecision } from "../api/client";
 import type { Decision, DecisionFilter, DecisionOut, JobOut, TrackerStatus } from "../api/types";
+import { TRACKER_LABEL, labelOf } from "./labels";
 import { Badge, ErrorBox, errorText, formatIstParts } from "./ui";
 
 export const DECISION_FILTER_OPTIONS: { value: "" | DecisionFilter; label: string }[] = [
@@ -60,7 +61,7 @@ function lineFor(s: Stored): string {
   if (s.decision === null) return "Not decided yet.";
   if (s.decision === "skip") return `Skipped on ${date}.`;
   if (s.tracker_status && s.tracker_status !== "saved") {
-    return `In your tracker: ${s.tracker_status.replace(/_/g, " ")}.`;
+    return `In your tracker: ${labelOf(TRACKER_LABEL, s.tracker_status)}.`;
   }
   return `Saved on ${date}.`;
 }

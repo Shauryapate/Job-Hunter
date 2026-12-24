@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:tt="https://teamtailor.com/locations">
+  <channel>
+    <title>Kestrel Labs</title>
+    <description>Current job openings</description>
+    <link>https://kestrel.teamtailor.com/jobs</link>
+    <item>
+      <title>Data &amp; ML Engineer &#x2019;26 &lt;Platform&gt;</title>
+      <description>&lt;p&gt;Build pipelines for Kestrel Labs.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;li&gt;SQL&lt;/li&gt;&lt;/ul&gt;</description>
+      <pubDate>Fri, 18 Dec 2026 10:07:01 +0100</pubDate>
+      <link>https://kestrel.teamtailor.com/jobs/4100001-data-ml-engineer</link>
+      <remoteStatus>hybrid</remoteStatus>
+      <guid>9a8b7c6d-5e4f-4321-8765-0fedcba98765</guid>
+      <tt:locations>
+        <tt:location>
+          <tt:name>Pune Office</tt:name>
+          <tt:address>12 Example Road</tt:address>
+          <tt:zip>411001</tt:zip>
+          <tt:city>Pune</tt:city>
+          <tt:country>India</tt:country>
+        </tt:location>
+        <tt:location>
+          <tt:name></tt:name>
+          <tt:address></tt:address>
+          <tt:zip></tt:zip>
+          <tt:city>Bengaluru</tt:city>
+          <tt:country>India</tt:country>
+        </tt:location>
+      </tt:locations>
+      <tt:department>Data</tt:department>
+      <tt:role>Engineering</tt:role>
+      <tt:division></tt:division>
+    </item>
+    <item>
+      <title>Analytics Lead</title>
+      <description>&lt;p&gt;Lead the analytics team.&lt;/p&gt;</description>
+      <pubDate>not a date</pubDate>
+      <link>https://kestrel.teamtailor.com/jobs/4100002-analytics-lead</link>
+      <remoteStatus>fully</remoteStatus>
+      <guid>1b2c3d4e-0000-4000-8000-000000000002</guid>
+      <tt:department>Analytics</tt:department>
+      <tt:role></tt:role>
+      <tt:division>Insights</tt:division>
+    </item>
+    <item>
+      <title>Support Analyst</title>
+      <description></description>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 +0000</pubDate>
+      <link>https://kestrel.teamtailor.com/jobs/4100003-support-analyst</link>
+      <remoteStatus>none</remoteStatus>
+      <guid>1b2c3d4e-0000-4000-8000-000000000003</guid>
+    </item>
+    <item>
+      <title>Internal Transfer: Data Steward</title>
+      <description>&lt;p&gt;Staff only.&lt;/p&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 +0000</pubDate>
+      <link>https://kestrel.teamtailor.com/jobs/internal/4100004-data-steward</link>
+      <remoteStatus>onsite</remoteStatus>
+      <guid>1b2c3d4e-0000-4000-8000-000000000004</guid>
+    </item>
+    <item>
+      <title>Partner Role</title>
+      <description>&lt;p&gt;On another board.&lt;/p&gt;</description>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 +0000</pubDate>
+      <link>https://lumenridge.teamtailor.com/jobs/4100005-partner-role</link>
+      <remoteStatus>onsite</remoteStatus>
+      <guid>1b2c3d4e-0000-4000-8000-000000000005</guid>
+    </item>
+  </channel>
+</rss>

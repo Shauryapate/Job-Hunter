@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -16,19 +17,27 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from jobhunter.pipeline.config import SourcesConfig
 from jobhunter.sources.base import (
+    AdapterInfo,
     CompanySpec,
+    DetectedBoard,
+    FeedProbe,
     FetchError,
     HttpGetter,
     RawJob,
+    Region,
     SourceKind,
     SourceResult,
+    UrlParts,
     Workplace,
 )
 from jobhunter.sources.html_text import html_to_text
+from jobhunter.sources.urls import JOB_ID_RE, TOKEN_RE, first_segment
 
 logger = logging.getLogger(__name__)
 
-_BASE: Final = "https://api.ashbyhq.com/posting-api/job-board"
+_API_HOST: Final = "api.ashbyhq.com"
+_PAGE_HOST: Final = "jobs.ashbyhq.com"
+_BASE: Final = f"https://{_API_HOST}/posting-api/job-board"
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 _WORKPLACE: Final[dict[str, Workplace]] = {
     "remote": "remote",
@@ -167,11 +176,13 @@ class AshbySource:
         job_id: str,
         client: HttpGetter,
         *,
+        region: Region = "global",
         company_name: str | None = None,
     ) -> RawJob | None:
         """One job for a pasted link: the board is read and the id picked. None when not found.
 
-        Raises FetchError when the board cannot be read.
+        Raises FetchError when the board cannot be read. region is part of the common
+        signature; Ashby has one API host, so it is ignored.
         """
         name = _checked_name(token)
         try:
@@ -189,7 +200,41 @@ class AshbySource:
                 continue
         return None
 
+    def probe(self, token: str, client: HttpGetter, *, region: Region = "global") -> FeedProbe:
+        """The board, the same call as a full read. Never raises. region is ignored."""
+        try:
+            return self._probe(token, client)
+        except FetchError as exc:
+            return FeedProbe(
+                system="ashby",
+                token=token,
+                status="not_found" if exc.kind == "http_404" else "unsure",
+                error_kind="board_not_found" if exc.kind == "http_404" else exc.kind,
+            )
+        except Exception as exc:
+            logger.warning("ashby probe failed: %s", type(exc).__name__)
+            return FeedProbe(system="ashby", token=token, status="unsure", error_kind="internal")
+
     # ----------------------------------------------------------------- private
+
+    def _probe(self, token: str, client: HttpGetter) -> FeedProbe:
+        name = _checked_name(token)
+        listed = [
+            entry
+            for entry in self._read_board(name, client)
+            if not (isinstance(entry, dict) and entry.get("isListed") is False)
+        ]
+        titles = [
+            e["title"] for e in listed if isinstance(e, dict) and isinstance(e.get("title"), str)
+        ]
+        return FeedProbe(
+            system="ashby",
+            token=name,
+            status="found" if listed else "empty",
+            job_count=len(listed),
+            sample_titles=titles[: self._cfg.finder.sample_titles],
+            board_url=board_page_url(name, "global"),
+        )
 
     @staticmethod
     def _read_board(name: str, client: HttpGetter) -> list[Any]:
@@ -249,3 +294,61 @@ class AshbySource:
                 "employment_type": job.employmentType or None,
             }
         )
+
+
+# --------------------------------------------------------------- host rules (design 2.2 C)
+
+
+def _board_from_url(parts: UrlParts) -> DetectedBoard | None:
+    """The board named by a public board page or a posting-API link."""
+    host, segments, _query = parts
+    if host not in (_PAGE_HOST, _API_HOST):
+        return None
+    if len(segments) >= 3 and segments[:2] == ["posting-api", "job-board"]:
+        name = segments[2] if TOKEN_RE.match(segments[2]) else None
+    else:
+        name = first_segment(segments)
+    return DetectedBoard(system="ashby", token=name) if name else None
+
+
+def _job_from_url(parts: UrlParts) -> tuple[str, str, Region] | None:
+    """(board name, job id, region) of a link jobs.ashbyhq.com/{name}/{id}."""
+    host, segments, _query = parts
+    if host != _PAGE_HOST or len(segments) < 2:
+        return None
+    name, job_id = first_segment(segments), segments[1]
+    if not name or not JOB_ID_RE.match(job_id):
+        return None
+    return name, job_id, "global"
+
+
+def _is_feed_url(host: str, path: str) -> bool:
+    """The API host gets the feed size limit (any path, as before the registry)."""
+    return host.lower() == _API_HOST
+
+
+def board_page_url(token: str, region: Region) -> str:
+    """The public board page, for the owner to open by hand (one host for every region)."""
+    return f"https://{_PAGE_HOST}/{token}"
+
+
+def candidates(slug: str) -> list[str]:
+    """Board names to try for a company slug: the slug, then the slug without hyphens."""
+    return [token for token in dict.fromkeys((slug, slug.replace("-", ""))) if token]
+
+
+def _make(cfg: SourcesConfig, title_matches: Callable[[str], bool]) -> AshbySource:
+    """Ashby's one call holds every job in full, so the title filter is not needed."""
+    return AshbySource(cfg)
+
+
+INFO: Final = AdapterInfo(
+    kind="ashby",
+    label="Ashby",
+    make=_make,
+    board_from_url=_board_from_url,
+    job_from_url=_job_from_url,
+    is_feed_url=_is_feed_url,
+    board_page_url=board_page_url,
+    candidates=candidates,
+)

@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
 from pathlib import Path
@@ -19,7 +19,13 @@ import httpx
 import pytest
 
 from jobhunter.sources import http as http_module
-from jobhunter.sources.base import FetchError, HttpGetter, NotReadSystemError, SystemClock
+from jobhunter.sources.base import (
+    FetchError,
+    HttpGetter,
+    NotReadSystemError,
+    OffFeedRedirect,
+    SystemClock,
+)
 from jobhunter.sources.domains import registrable_domain
 from jobhunter.sources.http import DomainGate, PoliteClient
 from tests.sources.conftest import (
@@ -1071,7 +1077,8 @@ def test_a_not_read_system_after_a_denied_check_stays_denied(
 def test_hosted_systems_we_read_are_still_followed(
     fake_site: FakeSite, make_client: MakeClient
 ) -> None:
-    """Teamtailor, Workable and the like are read like any careers page (ADR-012 point 8)."""
+    """A careers page's redirect onto a hosted job page (Teamtailor, Workable and the like) is
+    followed like any page; only the feed adapters read those systems' feeds (ADR-012 point 8)."""
     target = "https://acmeanalytics.teamtailor.com/jobs"
     fake_site.add(PAGE, status_code=302, headers={"location": target})
     fake_site.add(target, text="jobs")
@@ -1170,30 +1177,42 @@ def test_a_10_mb_careers_page_is_too_large(fake_site: FakeSite, make_client: Mak
     assert fetch_error(make_client(), PAGE).kind == "too_large"
 
 
-@pytest.mark.parametrize("host", sorted(http_module.FEED_HOSTS))
-def test_every_feed_host_uses_the_feed_limit(
-    fake_site: FakeSite, make_client: MakeClient, host: str
+# One sample feed URL per official feed address (sources/adapters.py is_feed_url, design 3.4).
+SAMPLE_FEEDS = [
+    "https://boards-api.greenhouse.io/v1/boards/acmeanalytics/jobs",
+    "https://api.lever.co/v0/postings/acmeanalytics",
+    "https://api.eu.lever.co/v0/postings/acmeanalytics",
+    "https://api.ashbyhq.com/posting-api/job-board/acmeanalytics",
+    "https://kestrel.pinpointhq.com/postings.json",
+    "https://kestrel.teamtailor.com/jobs.rss",
+    "https://www.workable.com/api/accounts/kestrel",
+    "https://apply.workable.com/api/v1/widget/accounts/kestrel",
+]
+
+
+@pytest.mark.parametrize("feed", SAMPLE_FEEDS)
+def test_every_feed_address_uses_the_feed_limit(
+    fake_site: FakeSite, make_client: MakeClient, feed: str
 ) -> None:
-    feed = f"https://{host}/v1/feed"
     fake_site.add(feed, content=b"f" * (3 * 1024 * 1024))
     client = make_client(max_response_mb=1, max_feed_mb=4)
     assert len(client.get(feed).body) == 3 * 1024 * 1024
 
 
-@pytest.mark.parametrize("host", sorted(http_module.FEED_HOSTS))
+@pytest.mark.parametrize("feed", SAMPLE_FEEDS)
 def test_a_feed_above_the_feed_limit_is_too_large(
-    fake_site: FakeSite, make_client: MakeClient, host: str
+    fake_site: FakeSite, make_client: MakeClient, feed: str
 ) -> None:
-    feed = f"https://{host}/v1/feed"
+    declared = f"{feed}?declared=1"
 
     def streamed(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=iter([b"f" * (1024 * 1024)] * 3))
 
     fake_site.add(feed, streamed)
-    fake_site.add(f"{feed}/declared", content=b"f" * (2 * 1024 * 1024 + 1))
+    fake_site.add(declared, content=b"f" * (2 * 1024 * 1024 + 1))
     client = make_client(max_response_mb=1, max_feed_mb=2)
     assert fetch_error(client, feed).kind == "too_large"
-    assert fetch_error(client, f"{feed}/declared").kind == "too_large"
+    assert fetch_error(client, declared).kind == "too_large"
 
 
 @pytest.mark.parametrize(
@@ -1206,6 +1225,13 @@ def test_a_feed_above_the_feed_limit_is_too_large(
         "https://boards-api.greenhouse.io.acme.example/v1/boards/x/jobs",
         "https://api.lever.co.acme.example/v0/postings/x",
         "https://evil-api.ashbyhq.com/posting-api/job-board/x",
+        "https://kestrel.pinpointhq.com/postings/7",  # a job page of the board, not the feed
+        "https://kestrel.pinpointhq.com.acme.example/postings.json",
+        "https://kestrel.teamtailor.com/jobs",
+        "https://www.kestrel.example/jobs.rss",  # a careers-page hop to some site's /jobs.rss
+        "https://www.workable.com/",  # Workable's own pages
+        "https://www.workable.com/api/accounts/",
+        "https://apply.workable.com/kestrel/",
     ],
 )
 def test_every_other_host_keeps_the_page_limit(
@@ -1228,3 +1254,193 @@ def test_the_limit_follows_the_host_that_answers(
     client = make_client(max_response_mb=1, max_feed_mb=4)
     assert client.get(PAGE).url == sent
     assert fetch_error(client, f"{ACME}/old-feed").kind == "too_large"
+
+
+CUSTOM_FEED = "https://jobs.kestrel.example/jobs.rss"  # a Teamtailor custom domain (design 3.2)
+CUSTOM_ROBOTS = "https://jobs.kestrel.example/robots.txt"
+
+
+def on_custom_feed(url: str) -> bool:
+    return url.split("?")[0] == CUSTOM_FEED
+
+
+def test_a_feed_read_gets_the_feed_limit_on_an_address_its_stay_allows(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """Design 2.2 E: the limit is by caller, host and path. A custom-domain /jobs.rss is not an
+    official feed host, but the Teamtailor read that passes its stay gets the feed limit."""
+    asked: list[str] = []
+
+    def stay(url: str) -> bool:
+        asked.append(url)
+        return on_custom_feed(url)
+
+    fake_site.add(CUSTOM_FEED, content=b"f" * (3 * 1024 * 1024))
+    client = make_client(max_response_mb=1, max_feed_mb=4)
+    got = client.get(CUSTOM_FEED, accept="application/rss+xml", stay=stay)
+    assert len(got.body) == 3 * 1024 * 1024
+    # stay is asked once per hop, before the hop, never again for the size limit: the feed
+    # finder's stay counts its request cap (HttpGetter.get, H11d).
+    assert asked == [CUSTOM_FEED]
+
+
+def test_a_careers_page_hop_to_a_jobs_rss_keeps_the_page_limit(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """AC 14: the same /jobs.rss reached by a careers page (no stay) is a page."""
+    fake_site.add(PAGE, status_code=302, headers={"location": CUSTOM_FEED})
+    fake_site.add(CUSTOM_FEED, content=b"f" * (3 * 1024 * 1024))
+    client = make_client(max_response_mb=1, max_feed_mb=4)
+    assert fetch_error(client, PAGE).kind == "too_large"
+    assert fetch_error(client, CUSTOM_FEED).kind == "too_large"
+
+
+def test_robots_txt_of_a_feed_read_keeps_the_page_limit(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """robots.txt of a feed read is not part of the feed: above the page limit it is not read,
+    so the feed host is skipped and the feed itself is never requested."""
+    fake_site.add(CUSTOM_ROBOTS, content=b"User-agent: *\nAllow: /\n" + b"#" * (2 * 1024 * 1024))
+    fake_site.add(CUSTOM_FEED, content=b"f")
+    client = make_client(max_response_mb=1, max_feed_mb=4)
+    with pytest.raises(FetchError) as caught:
+        client.get(CUSTOM_FEED, stay=on_custom_feed)
+    assert caught.value.kind == "robots_unreachable"
+    assert fake_site.urls() == [CUSTOM_ROBOTS]
+
+
+# ---------------------------------------------------------------- stay (feed reads)
+# ADR-012 point 8 "A feed never leaves its own address", design 2.2 A2. Made-up board: Kestrel Labs.
+
+FEED = "https://kestrel.pinpointhq.com/postings.json"
+FEED_ROBOTS = "https://kestrel.pinpointhq.com/robots.txt"
+MARKETING = "https://www.pinpointhq.com/"
+
+
+def on_feed(url: str) -> bool:
+    """A test stay: only the Kestrel feed address itself."""
+    return url == FEED
+
+
+class ResolveSpy:
+    """Fake DNS that records every host it is asked for (all public)."""
+
+    def __init__(self) -> None:
+        self.hosts: list[str] = []
+
+    def __call__(self, host: str) -> list[str]:
+        self.hosts.append(host)
+        return [PUBLIC_IP]
+
+
+def off_feed_error(client: PoliteClient, url: str, stay: Callable[[str], bool]) -> OffFeedRedirect:
+    with pytest.raises(OffFeedRedirect) as caught:
+        client.get(url, accept="application/json", stay=stay)
+    return caught.value
+
+
+def test_a_hop_off_the_feed_is_refused_before_dns_robots_and_the_request(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """The refused hop is never resolved, its robots.txt is never read, it is never requested."""
+    fake_site.add(FEED, status_code=302, headers={"location": MARKETING})
+    spy = ResolveSpy()
+    client = make_client(resolve=spy)
+    error = off_feed_error(client, FEED, on_feed)
+    assert (error.kind, error.status, error.host) == ("board_not_found", None, "www.pinpointhq.com")
+    assert fake_site.urls() == [FEED_ROBOTS, FEED]
+    assert "www.pinpointhq.com" not in spy.hosts
+    assert client.stats()["board_not_found"] == 1
+
+
+def test_the_first_url_is_checked_too(fake_site: FakeSite, make_client: MakeClient) -> None:
+    spy = ResolveSpy()
+    error = off_feed_error(make_client(resolve=spy), MARKETING, on_feed)
+    assert error.host == "www.pinpointhq.com"
+    assert fake_site.urls() == []
+    assert spy.hosts == []
+
+
+def test_stay_is_asked_for_every_hop_in_order(fake_site: FakeSite, make_client: MakeClient) -> None:
+    widget = "https://apply.workable.com/api/v1/widget/accounts/kestrel?details=true"
+    first = "https://www.workable.com/api/accounts/kestrel?details=true"
+    fake_site.add(first, status_code=302, headers={"location": widget})
+    fake_site.add(widget, text='{"jobs": []}')
+    asked: list[str] = []
+
+    def stay(url: str) -> bool:
+        asked.append(url)
+        return url in (first, widget)
+
+    result = make_client().get(first, accept="application/json", stay=stay)
+    assert (result.url, result.body) == (widget, b'{"jobs": []}')
+    assert asked == [first, widget]
+    assert fake_site.urls() == [
+        "https://www.workable.com/robots.txt",
+        first,
+        "https://apply.workable.com/robots.txt",
+        widget,
+    ]
+
+
+def test_without_stay_the_same_redirect_is_followed(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """stay=None keeps today's behaviour (careers pages, Greenhouse, Lever, Ashby)."""
+    fake_site.add(FEED, status_code=302, headers={"location": MARKETING})
+    assert make_client().get(FEED).url == MARKETING
+    assert fake_site.urls() == [
+        FEED_ROBOTS,
+        FEED,
+        "https://www.pinpointhq.com/robots.txt",
+        MARKETING,
+    ]
+
+
+def test_a_hop_onto_a_not_read_system_still_names_the_system(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """Acceptance 11: a redirect from a feed to Workday gives not_read_system, never requested."""
+    fake_site.add(FEED, status_code=302, headers={"location": WORKDAY})
+    with pytest.raises(NotReadSystemError) as caught:
+        make_client().get(FEED, stay=on_feed)
+    assert (caught.value.kind, caught.value.system, caught.value.url) == (
+        "not_read_system",
+        "workday",
+        WORKDAY,
+    )
+    assert fake_site.urls() == [FEED_ROBOTS, FEED]
+
+
+def test_a_cached_page_that_left_the_feed_is_refused(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    """A read without stay may have cached a redirect off the feed; a feed read never uses it."""
+    fake_site.add(FEED, status_code=302, headers={"location": MARKETING})
+    client = make_client()
+    client.get(FEED)
+    before = len(fake_site.calls)
+    assert off_feed_error(client, FEED, on_feed).host == "www.pinpointhq.com"
+    assert len(fake_site.calls) == before
+
+
+def test_a_cached_feed_answer_is_used_with_stay(
+    fake_site: FakeSite, make_client: MakeClient
+) -> None:
+    fake_site.add(FEED, text='{"data": []}')
+    client = make_client()
+    client.get(FEED, stay=on_feed)
+    again = client.get(FEED, stay=on_feed)
+    assert (again.from_cache, again.body) == (True, b'{"data": []}')
+    assert fake_site.urls() == [FEED_ROBOTS, FEED]
+
+
+def test_the_refusal_and_its_log_hold_no_link(
+    fake_site: FakeSite, make_client: MakeClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake_site.add(FEED, status_code=302, headers={"location": MARKETING + "secret?q=1"})
+    with caplog.at_level(logging.DEBUG, logger="jobhunter.sources.http"):
+        error = off_feed_error(make_client(), FEED, on_feed)
+    assert str(error) == "board_not_found"
+    assert caplog.messages
+    assert all("secret" not in m and "http" not in m for m in caplog.messages)

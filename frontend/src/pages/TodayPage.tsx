@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { decideJob, getTodayQueue, undoDecision } from "../api/client";
 import type { Decision, QueueItemOut } from "../api/types";
 import { failText, oneAtATime } from "../components/decisions";
+import { WORKPLACE_LABEL, labelOf, sourceLabels } from "../components/labels";
 import {
   Empty,
   ErrorBox,
@@ -89,10 +90,10 @@ function Facts({ job }: { job: QueueItemOut }) {
       <Fact label="Place">{place || "Not stated"}</Fact>
       {job.workplace !== "unknown" && (
         <Fact label="Workplace">
-          <span className="today-workplace">{job.workplace}</span>
+          <span className="today-workplace">{labelOf(WORKPLACE_LABEL, job.workplace)}</span>
         </Fact>
       )}
-      <Fact label="Source">{job.source_kinds.join(", ") || "Not stated"}</Fact>
+      <Fact label="Source">{sourceLabels(job.source_kinds) || "Not stated"}</Fact>
       <Fact label={job.posted_at ? "Posted" : "Found"}>
         <time dateTime={when} className="num">
           {formatIstParts(when).date}

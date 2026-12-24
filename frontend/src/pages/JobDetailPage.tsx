@@ -4,6 +4,7 @@ import { getJob } from "../api/client";
 import type { JobDetailOut } from "../api/types";
 import { DecisionControl } from "../components/decisions";
 import { Icon } from "../components/icons";
+import { JOB_STATUS_LABEL, WORKPLACE_LABEL, labelOf, sourceLabel } from "../components/labels";
 import {
   Badge,
   ErrorBox,
@@ -17,10 +18,6 @@ import {
   safeHttpUrl,
 } from "../components/ui";
 import "./JobDetailPage.css";
-
-function raise(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
 
 function BackLink() {
   return (
@@ -86,7 +83,7 @@ function FactStrip({ job }: { job: JobDetailOut }) {
         <dt>Status</dt>
         <dd>
           <Badge tone={closed ? "slate" : "green"} icon={closed ? "minus-circle" : "check-circle"}>
-            {raise(job.status)}
+            {labelOf(JOB_STATUS_LABEL, job.status)}
           </Badge>
         </dd>
       </div>
@@ -100,7 +97,7 @@ function FactStrip({ job }: { job: JobDetailOut }) {
       {job.workplace !== "unknown" && (
         <div>
           <dt>Workplace</dt>
-          <dd>{raise(job.workplace)}</dd>
+          <dd>{labelOf(WORKPLACE_LABEL, job.workplace)}</dd>
         </div>
       )}
       <div>
@@ -140,7 +137,7 @@ function Sources({ job }: { job: JobDetailOut }) {
         {job.sources.map((s) => (
           <li key={`${s.kind}-${s.source_key}`}>
             <div className="job-source-line">
-              <span className="chip">{s.kind}</span>
+              <span className="chip">{sourceLabel(s.kind)}</span>
               {safeHttpUrl(s.url) ? (
                 <ExternalLink url={s.url}>Open posting</ExternalLink>
               ) : (

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as client from "../api/client";
-import { apiError, makeCompany, makeRun } from "../test/fixtures";
+import { apiError, makeCompany, makeMeta, makeRun } from "../test/fixtures";
 import CompaniesPage from "./CompaniesPage";
 
 vi.mock("../api/client");
@@ -24,6 +24,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.listCompanies.mockResolvedValue([makeCompany()]);
   api.patchCompany.mockResolvedValue(makeCompany());
+  api.getMeta.mockResolvedValue(makeMeta());
 });
 
 describe("CompaniesPage", () => {
@@ -36,8 +37,8 @@ describe("CompaniesPage", () => {
   it("shows a company with badges, open jobs and last checked in India time", async () => {
     renderPage();
     expect(await screen.findByText("Acme Analytics")).toBeInTheDocument();
-    expect(screen.getByText("active")).toBeInTheDocument();
-    expect(screen.getByText("verified")).toBeInTheDocument();
+    expect(screen.getByText("Active", { selector: ".status" })).toBeInTheDocument();
+    expect(screen.getByText("Verified", { selector: ".status" })).toBeInTheDocument();
     expect(screen.getByText("4 open")).toBeInTheDocument();
     expect(screen.getByText(/Checked 15 Dec 2026, 9:30 .*IST/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Careers page" })).toHaveAttribute("rel", "noopener noreferrer");
@@ -46,7 +47,7 @@ describe("CompaniesPage", () => {
   it("explains needs manual check", async () => {
     api.listCompanies.mockResolvedValue([makeCompany({ check_status: "needs_manual_check" })]);
     renderPage();
-    expect(await screen.findByText("needs manual check")).toBeInTheDocument();
+    expect(await screen.findByText("Needs a manual check", { selector: ".status" })).toBeInTheDocument();
   });
 
   it("shows an empty state", async () => {
@@ -127,6 +128,13 @@ describe("CompaniesPage", () => {
       ats: "lever",
       ats_token: "acme2",
     });
+  });
+
+  it("the hiring system select lists the systems from meta", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const options = Array.from((screen.getByLabelText("Hiring system") as HTMLSelectElement).options).map((o) => o.text);
+    expect(options).toEqual(["None", "Greenhouse", "Lever", "Ashby", "Pinpoint", "Teamtailor", "Workable"]);
   });
 
   it("Check now starts a run for this company and opens it", async () => {

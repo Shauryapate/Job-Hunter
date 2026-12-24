@@ -47,6 +47,7 @@ RULES = (
         "Polite crawling",
         (
             "hard_rules/test_polite_crawling.py",
+            "hard_rules/test_feed_finder_approval.py",
             "sources/test_robots.py",
             "sources/test_http.py",
         ),
@@ -64,7 +65,7 @@ RULES = (
     Rule(
         7,
         "Human approval before anything leaves the machine",
-        ("hard_rules/test_no_send.py",),
+        ("hard_rules/test_no_send.py", "hard_rules/test_feed_finder_approval.py"),
         ((4, "every outward action needs a click, covered by API tests"),),
     ),
 )

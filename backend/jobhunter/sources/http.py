@@ -19,8 +19,13 @@ ADR-012 point 8 "Every hop is checked first") is never requested, and neither is
 the read stops with NotReadSystemError, which keeps the system and the link. When robots.txt of a
 host redirects onto such a system, the link kept is the page whose robots.txt it was.
 
-The three official feed hosts may answer up to http.max_feed_mb; every other host up to
-http.max_response_mb (ADR-012 point 8 "Feed size").
+A feed read passes ``stay`` (ADR-012 point 8 "A feed never leaves its own address"): each hop,
+the first URL too, must pass it right after the denylist and not-read checks and before DNS,
+robots.txt and the request. A hop that does not is never requested: OffFeedRedirect.
+
+The official feeds (adapters.is_feed_url: by host and path) and, for a feed read, every hop that
+passes its ``stay`` may answer up to http.max_feed_mb; every other answer, robots.txt included, up
+to http.max_response_mb (ADR-012 point 8 "Feed size"). The limit is decided per hop.
 
 Logs hold the host, the status and the error kind only: never a body, never a query string.
 """
@@ -47,12 +52,14 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from jobhunter.pipeline.config import HttpConfig
+from jobhunter.sources import adapters
 from jobhunter.sources.base import (
     Clock,
     ErrorKind,
     FetchError,
     FetchResult,
     NotReadSystemError,
+    OffFeedRedirect,
     SystemClock,
 )
 from jobhunter.sources.denylist import is_denied
@@ -88,10 +95,6 @@ _BASE_STATS: Final[tuple[str, ...]] = (
 )
 # RFC 3986 2.3 unreserved characters, percent-encoded: they mean the same as the plain character.
 _UNRESERVED_ESCAPE: Final = re.compile(r"%(2[DEde]|3[0-9]|[46][1-9A-Fa-f]|[57][0-9Aa]|5[Ff]|7[Ee])")
-# The official feed hosts (ADR-012 point 8): their answers may be up to http.max_feed_mb.
-FEED_HOSTS: Final[frozenset[str]] = frozenset(
-    {"boards-api.greenhouse.io", "api.lever.co", "api.eu.lever.co", "api.ashbyhq.com"}
-)
 _MB: Final[int] = 1024 * 1024
 # A host as httpx sends it: IDNA-encoded labels, or an IP address (IPv6 without brackets).
 _SENT_HOST: Final = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?|[0-9a-f:.]+", re.IGNORECASE)
@@ -228,10 +231,16 @@ class PoliteClient:
 
     # ------------------------------------------------------------------ public
 
-    def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
-        """GET one URL politely. Raises FetchError."""
+    def get(
+        self, url: str, *, accept: str = "*/*", stay: Callable[[str], bool] | None = None
+    ) -> FetchResult:
+        """GET one URL politely. Raises FetchError.
+
+        With stay (a feed read), every hop must pass it before DNS, robots.txt or the request;
+        a hop that does not raises OffFeedRedirect and is never requested (HttpGetter.get).
+        """
         try:
-            return self._get(url, accept)
+            return self._get(url, accept, stay)
         except FetchError as exc:
             self._stats[exc.kind] += 1
             logger.info(
@@ -258,22 +267,22 @@ class PoliteClient:
 
     # ------------------------------------------------------------------ one get
 
-    def _get(self, url: str, accept: str) -> FetchResult:
-        requested, domain = self._admit(url)
+    def _get(self, url: str, accept: str, stay: Callable[[str], bool] | None) -> FetchResult:
+        requested, domain = self._admit(self._stay_on(url, stay))
         cached = self._read_page(requested)
         current = requested
         for hop in range(self._cfg.max_redirects + 1):
             if hop > 0:
-                current, domain = self._admit(current)
+                current, domain = self._admit(self._stay_on(current, stay))
             self._obey_robots(current, domain)
             headers = {"Accept": accept}
             if hop == 0 and cached is not None:
                 entry, body = cached
                 if self._is_fresh(entry.fetched_at, timedelta(minutes=self._cfg.cache_ttl_minutes)):
-                    return self._cache_hit(entry, body)
+                    return self._cache_hit(entry, body, stay)
                 if entry.final_url == requested:
                     headers.update(_conditional_headers(entry))
-            answer = self._exchange(domain, current, headers)
+            answer = self._exchange(domain, current, headers, feed_read=stay is not None)
             if answer.status in REDIRECT_STATUSES:
                 location = answer.headers.get("location", "").strip()
                 if not location:
@@ -283,6 +292,18 @@ class PoliteClient:
             conditional = "If-None-Match" in headers or "If-Modified-Since" in headers
             return self._finish(requested, current, domain, answer, cached if conditional else None)
         raise FetchError("too_many_redirects")
+
+    def _stay_on(self, url: str, stay: Callable[[str], bool] | None) -> str:
+        """url when this read may request it; else OffFeedRedirect. No DNS, robots or request.
+
+        The denylist and the not-read systems are checked first (they need no request), so a
+        hop onto Workday still gives not_read_system with the system named.
+        """
+        if stay is not None:
+            self._allowed_host(url)
+            if not stay(url):
+                raise OffFeedRedirect(_safe_host(url))
+        return url
 
     def _admit(self, url: str) -> tuple[str, str]:
         """Checks that need no request. Returns the URL as httpx sends it and its domain.
@@ -383,9 +404,13 @@ class PoliteClient:
             return "http_5xx"
         return "http_4xx"
 
-    def _cache_hit(self, entry: _PageEntry, body: bytes) -> FetchResult:
+    def _cache_hit(
+        self, entry: _PageEntry, body: bytes, stay: Callable[[str], bool] | None
+    ) -> FetchResult:
         # The config may have denied it since, and an older version may have saved a page it
-        # reached through a redirect onto a not-read system.
+        # reached through a redirect onto a not-read system. Another read (without stay) may
+        # have saved a page it reached through a redirect off this feed.
+        self._stay_on(entry.final_url, stay)
         self._allowed_host(entry.final_url)
         self._stats["cache_hits"] += 1
         return FetchResult(
@@ -398,12 +423,23 @@ class PoliteClient:
 
     # ------------------------------------------------------------------ network
 
-    def _exchange(self, domain: str, url: str, headers: Mapping[str, str]) -> _Answer:
-        """One request with the gap and the retries. Counts failures for the circuit."""
+    def _exchange(
+        self,
+        domain: str,
+        url: str,
+        headers: Mapping[str, str],
+        *,
+        feed_read: bool = False,
+    ) -> _Answer:
+        """One request with the gap and the retries. Counts failures for the circuit.
+
+        feed_read: this hop belongs to a read with stay and has passed it (False for pages and
+        for robots.txt). See _body_limit.
+        """
         attempt = 0
         while True:
             try:
-                answer = self._request_in_turn(domain, url, headers)
+                answer = self._request_in_turn(domain, url, headers, feed_read)
             except FetchError as exc:
                 if exc.kind in _RETRY_KINDS and attempt < self._cfg.max_retries:
                     self._back_off(attempt, None)
@@ -422,19 +458,25 @@ class PoliteClient:
                 self._failures[domain] = 0
             return answer
 
-    def _request_in_turn(self, domain: str, url: str, headers: Mapping[str, str]) -> _Answer:
+    def _request_in_turn(
+        self,
+        domain: str,
+        url: str,
+        headers: Mapping[str, str],
+        feed_read: bool,
+    ) -> _Answer:
         """One request, after the domain's gap on the process-wide gate."""
         with _GATE.turn(domain, self._clock, self._cfg.min_gap_seconds):
             self._stats["requests"] += 1
             try:
-                return self._request_once(url, headers)
+                return self._request_once(url, headers, feed_read)
             finally:
                 self._client.cookies.clear()  # never keep or send cookies
 
-    def _request_once(self, url: str, headers: Mapping[str, str]) -> _Answer:
+    def _request_once(self, url: str, headers: Mapping[str, str], feed_read: bool) -> _Answer:
         try:
             with self._client.stream("GET", url, headers=dict(headers)) as response:
-                body = self._read_body(response, self._body_limit(url))
+                body = self._read_body(response, self._body_limit(url, feed_read))
                 kept = {k: response.headers[k] for k in _KEPT_HEADERS if k in response.headers}
                 return _Answer(status=response.status_code, headers=kept, body=body)
         except httpx.TimeoutException:
@@ -446,9 +488,13 @@ class PoliteClient:
         except ValueError:  # httpx reading a host or URL it cannot encode (IDNAError and the like)
             raise FetchError("bad_url") from None
 
-    def _body_limit(self, url: str) -> int:
-        """The size limit for an answer from url's host: larger for the official feeds."""
-        feed = urlsplit(url).hostname in FEED_HOSTS
+    def _body_limit(self, url: str, feed_read: bool) -> int:
+        """The size limit for the answer of this hop: larger for an official feed address, or
+        for a hop of a read with stay (a Teamtailor custom domain). Such a hop has already
+        passed stay in _stay_on, so stay is never asked again here (it may have side effects,
+        such as the feed finder's request cap). A careers page's hop to some site's /jobs.rss
+        has no stay, so it keeps the page limit."""
+        feed = feed_read or adapters.is_feed_url(url)
         return self._max_feed_bytes if feed else self._max_page_bytes
 
     def _read_body(self, response: httpx.Response, max_bytes: int) -> bytes:

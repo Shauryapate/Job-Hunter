@@ -1,0 +1,55 @@
+{
+  "data": [
+    {
+      "id": "410001",
+      "title": "Senior Data Engineer",
+      "url": "https://lumenridge.pinpointhq.com/en/postings/1b2c3d4e-0001-4a5b-8c9d-000000000001",
+      "path": "/en/postings/1b2c3d4e-0001-4a5b-8c9d-000000000001",
+      "description": "<p>Build the data platform for Lumenridge.</p>",
+      "key_responsibilities_header": "What you'll do",
+      "key_responsibilities": "<ul><li>Own pipelines</li><li>Review designs</li></ul>",
+      "skills_knowledge_expertise_header": "What you'll bring",
+      "skills_knowledge_expertise": "<p>SQL &amp; Python.</p>",
+      "benefits_header": "What we offer",
+      "benefits": "",
+      "employment_type": "full_time",
+      "employment_type_text": "Full Time",
+      "workplace_type": "remote",
+      "workplace_type_text": "Fully remote",
+      "deadline_at": null,
+      "compensation_visible": false,
+      "job": {
+        "id": "920001",
+        "requisition_id": "LMR-0001",
+        "department": {"id": "31", "name": "Data"},
+        "division": {"id": "41", "name": "Platform"}
+      },
+      "location": {"id": "51", "city": "Pune", "name": "Pune, India", "postal_code": null, "province": "MH"}
+    },
+    {
+      "id": 410002,
+      "title": "Analytics Engineer",
+      "path": "/en/postings/1b2c3d4e-0002-4a5b-8c9d-000000000002",
+      "description": "<p>Model the warehouse.</p>",
+      "employment_type": "part_time",
+      "workplace_type": "hybrid",
+      "deadline_at": "2027-01-31T23:59:59Z",
+      "job": {"id": "920002", "department": null, "division": null},
+      "department": {"id": "32", "name": "Analytics"},
+      "location": {"id": "52", "name": "Remote"}
+    },
+    {
+      "id": "410003",
+      "title": "Data Analyst",
+      "path": "/en/postings/1b2c3d4e-0003-4a5b-8c9d-000000000003",
+      "deadline_at": "2026-12-01T00:00:00Z",
+      "workplace_type": "onsite",
+      "location": {"id": "53", "name": "Chennai"}
+    },
+    {
+      "id": "410004",
+      "path": "/en/postings/1b2c3d4e-0004-4a5b-8c9d-000000000004",
+      "workplace_type": "remote"
+    }
+  ]
+}

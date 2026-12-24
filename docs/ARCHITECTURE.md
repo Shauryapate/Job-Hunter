@@ -566,7 +566,7 @@ Sources A (hiring-system feeds), B (company career pages) and E (manual add), pl
 ```
 config/companies.yaml --seed sync--> companies table (new slugs only)
 for each active company, one at a time:
-    pick the source: ats greenhouse/lever/ashby with a token -> that adapter; else careers_url -> careers_page; else skip
+    pick the source: ats one of ATS_KINDS with a token -> that adapter; else careers_url -> careers_page; else skip
     source.fetch(spec, polite_client) -> SourceResult        (never raises)
     for each RawJob: normalise -> intake (keep or skip) -> dedupe (find the same job) -> store
     if result.complete: count misses for open sources of this company that were not seen; close after 2
@@ -578,7 +578,9 @@ One failing company never stops the run: every company is inside its own `try`, 
 
 ### 12.2 Modules and contracts
 
-Shared types are already written by the Lead: `sources/base.py` (`SourceKind`, `ErrorKind`, `FetchError`, `FetchResult`, `HttpGetter`, `Clock`, `SystemClock`, `CompanySpec`, `RawJob`, `DetectedBoard`, `SourceResult`, `Source`) and `pipeline/config.py` (models and loaders for the four config files). Do not change them. If one needs a change, stop and tell the Lead.
+Shared types are already written by the Lead: `sources/base.py` (`SourceKind`, `ErrorKind`, `FetchError`, `FetchResult`, `HttpGetter`, `Clock`, `SystemClock`, `CompanySpec`, `RawJob`, `DetectedBoard`, `SourceResult`, `Source`, and since 2026-12-23 `OffFeedRedirect`, `ProbeStatus`, `FeedProbe`, `FeedAdapter`, `UrlParts`, `AdapterInfo`) and `pipeline/config.py` (models and loaders for the config files, with `FeedRule` and `FinderConfig`). Do not change them. If one needs a change, stop and tell the Lead.
+
+Hiring systems we read (2026-12-23): Greenhouse, Lever, Ashby, Pinpoint, Teamtailor (RSS) and Workable. `ATS_KINDS` lists them in this order (the "registry order"), and `SOURCE_KINDS == (*ATS_KINDS, "careers_page", "manual")`.
 
 ```python
 # sources/denylist.py   (hard rule 3)
@@ -613,20 +615,76 @@ def html_to_text(html: str, max_chars: int) -> str: ...   # bs4 + lxml; drops sc
                                                           # footer, form; blocks become lines; "• " for li
 def main_text(html: str, max_chars: int) -> str: ...      # the <main> or <article> element, else the body
 
-# sources/greenhouse.py, lever.py, ashby.py   (one class per hiring system)
-class GreenhouseSource:                        # implements Source; kind = "greenhouse"
+# sources/base.py   (contract types for the adapters, Lead owns the file)
+class HttpGetter(Protocol):
+    def get(self, url: str, *, accept: str = "*/*",
+            stay: Callable[[str], bool] | None = None) -> FetchResult: ...
+    # stay: "may this URL be requested as part of this feed read?", asked once per hop (the first
+    # URL too) after the denylist and not-read checks, before DNS, robots.txt and the request (and
+    # on the final URL of a cached answer). A no raises OffFeedRedirect and the hop is never sent.
+class OffFeedRedirect(FetchError): host: str   # kind "board_not_found"; host of the refused hop only
+ProbeStatus = Literal["found", "empty", "not_found", "unsure"]
+class FeedProbe(_Frozen):                      # what one probe learned; short values, never page text
+    system: AtsKind; token: str; region: Region = "global"; status: ProbeStatus
+    job_count: int | None; more: bool          # more: job_count is only a lower bound (one page read)
+    board_name: str | None                     # the board's own name when the feed gives one (200 chars)
+    sample_titles: list[str]                   # at most 3, each cut to 120 characters
+    board_url: str | None                      # the public board page, for the owner to open by hand
+    error_kind: ErrorKind | None
+class FeedAdapter(Source, Protocol):           # a Source that can also read one job and probe a token
+    def fetch_one(self, token: str, job_id: str, client: HttpGetter, *,
+                  region: Region = "global", company_name: str | None = None) -> RawJob | None: ...
+    def probe(self, token: str, client: HttpGetter, *, region: Region = "global") -> FeedProbe: ...
+UrlParts = tuple[str, list[str], dict[str, list[str]]]   # host, path segments, query
+@dataclass(frozen=True)
+class AdapterInfo:                             # everything the rest of the code knows about one adapter
+    kind: AtsKind; label: str                  # "pinpoint", "Pinpoint"
+    make: Callable[[SourcesConfig, Callable[[str], bool]], FeedAdapter]
+    board_from_url: Callable[[UrlParts], DetectedBoard | None]          # a board page or API link
+    job_from_url: Callable[[UrlParts], tuple[str, str, Region] | None]  # (token, job id, region)
+    is_feed_url: Callable[[str, str], bool]                             # (host, path) -> feed size limit
+    board_page_url: Callable[[str, Region], str]                        # human board link
+    candidates: Callable[[str], list[str]]                              # slug -> tokens to probe, best first
+
+# sources/urls.py   (pure URL helpers, moved out of detect.py so adapters need not import it)
+def split_url(url: str) -> UrlParts | None: ...
+def ascii_host(host: str) -> str: ...
+def first_segment(segments: list[str]) -> str | None: ...
+TOKEN_RE; JOB_ID_RE; RESERVED_FIRST_SEGMENTS
+
+# sources/greenhouse.py, lever.py, ashby.py, pinpoint.py, teamtailor.py, workable.py   (one class per hiring system)
+class GreenhouseSource:                        # implements FeedAdapter; kind = "greenhouse"
     def __init__(self, cfg: SourcesConfig) -> None: ...
     def fetch(self, spec: CompanySpec, client: HttpGetter) -> SourceResult: ...
-    def fetch_one(self, token: str, job_id: str, client: HttpGetter) -> RawJob | None: ...   # for manual links
-# LeverSource and AshbySource have the same three members.
+    def fetch_one(self, token: str, job_id: str, client: HttpGetter, *,
+                  region: Region = "global", company_name: str | None = None) -> RawJob | None: ...   # for manual links
+    def probe(self, token: str, client: HttpGetter, *, region: Region = "global") -> FeedProbe: ...   # the feed check
+INFO: Final = AdapterInfo(...)                 # each module ends with its one INFO; its host rules live next to its reader
+# LeverSource, AshbySource, PinpointSource, TeamtailorSource and WorkableSource have the same members.
+# Import rule (no loops): an adapter module imports only base, urls, html_text, pipeline.config, the
+# standard library, pydantic and lxml. Never detect, http, registry, careers_page or adapters (a test checks it).
+
+# sources/adapters.py   (the one list of hiring systems)
+ADAPTERS: Final[tuple[AdapterInfo, ...]] = (greenhouse.INFO, lever.INFO, ashby.INFO,
+                                            pinpoint.INFO, teamtailor.INFO, workable.INFO)
+BY_KIND: Final[dict[AtsKind, AdapterInfo]]   # kind -> INFO, in registry order (the feed routes use it)
+def is_feed_url(url: str) -> bool: ...         # any INFO.is_feed_url says yes
+# detect, http (the feed size limit) and the registry read ADAPTERS when they run, not at import.
+# {i.kind for i in ADAPTERS} == set(ATS_KINDS) (a test checks it). Adding a system: one module with its
+# INFO, its tests and fixtures, one word in each Literal of base.py, one line here, one word in
+# source_priority and one line in the feeds section of config/sources.yaml (new kinds start false, false).
 
 # sources/registry.py
 def build_sources(cfg: SourcesConfig, title_matches: Callable[[str], bool]) -> dict[SourceKind, Source]: ...
-    # the three adapters + careers_page; the pipeline passes pipeline.intake.role_family(...) is not None
+    # one adapter per ADAPTERS entry (info.make) + careers_page; the pipeline passes pipeline.intake.role_family(...) is not None
+def feed_adapters(sources: Mapping[SourceKind, Source]) -> dict[AtsKind, FeedAdapter]: ...
+    # the adapters of build_sources, in registry order (for manual add)
 
 # sources/detect.py
-def detect_board(page_url: str, html: str) -> DetectedBoard | None: ...
+def detect_board(page_url: str, html: str) -> DetectedBoard | None: ...   # loops over ADAPTERS
 def board_from_job_url(url: str) -> tuple[AtsKind, str, str, Region] | None: ...   # (kind, token, job id, region)
+JS_ONLY: Final = frozenset({"phenom", "oraclecloud", "eightfold", "turbohire"})
+    # job lists loaded by JavaScript (ADR-005). Named, not added to the not-read list: the careers page is still read.
 
 # sources/jsonld.py
 def job_postings(html: str, page_url: str) -> list[dict[str, Any]]: ...   # every JobPosting object, also in
@@ -634,13 +692,13 @@ def job_postings(html: str, page_url: str) -> list[dict[str, Any]]: ...   # ever
 
 # sources/careers_page.py
 class CareersPageSource:                       # implements Source; kind = "careers_page"
-    def __init__(self, cfg: SourcesConfig, adapters: Mapping[AtsKind, Source],
+    def __init__(self, cfg: SourcesConfig, adapters: Mapping[AtsKind, FeedAdapter],
                  title_matches: Callable[[str], bool]) -> None: ...   # sources/ never imports pipeline/
     def fetch(self, spec: CompanySpec, client: HttpGetter) -> SourceResult: ...
 
 # sources/manual.py   (source E: fetch and read only; storing is done by pipeline/store.py)
 def raw_job_from_url(url: str, client: HttpGetter, cfg: SourcesConfig,
-                     adapters: Mapping[AtsKind, Source]) -> RawJob: ...   # raises ManualAddError(kind)
+                     adapters: Mapping[AtsKind, FeedAdapter]) -> RawJob: ...   # raises ManualAddError(kind)
 def raw_job_from_text(title: str, company: str, text: str, location: str, url: str | None,
                       cfg: SourcesConfig) -> RawJob: ...
 class ManualAddError(Exception): kind: ErrorKind
@@ -682,6 +740,29 @@ def start_run(session: Session, user_id: int, trigger: Trigger, dry_run: bool,
 def execute_run(run_id: int, session_factory: Callable[[], Session], cfg: PipelineConfig,
                 client: HttpGetter, clock: Clock) -> RunSummary: ...      # never raises; finishes the row
 def run_pipeline(...) -> RunSummary: ...       # start_run + execute_run, for the CLI
+def finish_lock_run(session: Session, run: PipelineRun, now: datetime,
+                    status: LockStatus = "ok") -> None: ...
+    # finishes a dry run row that start_run took only as the run lock (feed check, confirm, seed-fixes --apply)
+
+# pipeline/feed_finder.py   (the one "try a slug on the official feeds" service; the Company Finder reuses it)
+def find_feeds(slug: str, infos: Sequence[AdapterInfo], adapters: Mapping[AtsKind, FeedAdapter],
+               client: CountingGetter, cfg: FinderConfig, *, clock: Clock,
+               hint: str | None = None, skip: Collection[tuple[str, str]] = ()) -> list[FinderProbe]: ...
+    # never raises, stores nothing; stops at the first "found"; at most finder.max_probes (12) probes
+def confirm_feed(session: Session, company: Company, probe: FeedProbe,
+                 feeds: Mapping[AtsKind, FeedRule]) -> ConfirmResult: ...   # raises FeedNotConfirmable
+def feed_hint(ats: str | None, detected_system: str | None) -> AtsKind | None: ...
+def finder_http_config(cfg: SourcesConfig) -> HttpConfig: ...   # http with finder.max_redirects, max_retries, request_timeout_seconds
+def confirm_http_config(cfg: SourcesConfig) -> HttpConfig: ...  # the same with cache_ttl_minutes 0 (the confirm's fresh probe)
+class FinderProbe(FeedProbe): note: str | None   # "moved to {host}", "request limit" or "time limit"
+@dataclass(frozen=True)
+class ConfirmResult: old_open_jobs: int; may_close: bool
+
+# pipeline/seed_fixes.py   (compare-and-set fixes to seed rows; no network)
+def load_seed_fixes() -> SeedFixesFile: ...    # config/seed_fixes.yaml; errors name the file, never its content
+def plan(session: Session, user_id: int, fixes: Sequence[SeedFix]) -> list[PlannedFix]: ...   # writes nothing
+def apply(session: Session, planned: Sequence[PlannedFix]) -> int: ...   # flushes; the caller commits
+# FixStatus = "apply" | "done" | "owner_changed" | "removed" | "missing"
 
 # pipeline/scheduler.py
 def build_scheduler(cfg: ScheduleConfig, start: Callable[[Trigger], None]) -> BackgroundScheduler: ...
@@ -695,18 +776,23 @@ Rules for the modules:
   - Greenhouse: `GET https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true`. The `content` field is HTML with escaped entities: unescape, then `html_to_text`. One job: `/v1/boards/{token}/jobs/{id}?content=true`. 404 means `board_not_found`.
   - Lever: `GET https://api.lever.co/v0/postings/{site}?mode=json&skip={n}&limit={lever_page_size}` (`api.eu.lever.co` when `ats_region` is `eu`). Page until a page has fewer than `limit` items. More than `max_list_pages` pages: `complete=False`. One job: `/v0/postings/{site}/{id}?mode=json`. Text = `descriptionPlain` + each list (`text` and its `content` as text) + `additionalPlain`. `workplaceType` gives the workplace hint. `createdAt` is milliseconds since 1970.
   - Ashby: `GET https://api.ashbyhq.com/posting-api/job-board/{name}?includeCompensation=false`. Keep only `isListed` true. `isRemote` and `workplaceType` give the hint. Location = `location` plus each `secondaryLocations[].location`. One job: read the board and pick the id.
+  - Pinpoint (2026-12-23): `GET https://{token}.pinpointhq.com/postings.json`. The token is the subdomain (`^[a-z0-9][a-z0-9-]{0,62}$`; `www`, `app`, `api`, `developers`, `help`, `support`, `status` are never tokens). `external_id` is the posting `id`. No posted date. A `deadline_at` in the past is skipped and counted in `skipped_expired`. One job: read the feed once and pick the posting whose `path` or `url` ends with `/postings/{uuid}`. Detection: `{sub}.pinpointhq.com` with any path is a board; a link to a reserved host such as `www.pinpointhq.com` only names the system `pinpoint`, with no token, like the Teamtailor and Workable vendor hosts (2026-12-24).
+  - Teamtailor (2026-12-23): `GET https://{host}/jobs.rss?per_page={teamtailor_page_size}&offset={n}`. The token is the careers host (`acme.teamtailor.com`, or a custom domain such as `jobs.acme.com` set by hand). Never the REST API. The XML is refused (`schema`) before any parsing when the raw bytes hold a `<!DOCTYPE` or `<!ENTITY` anywhere, a NUL byte, or a declared encoding that is not ASCII-compatible (such an encoding could hide a DOCTYPE); then lxml with entities, DTDs and network off. `external_id` is the numeric job id from `guid` or `link` (`/jobs/{digits}-`), never the raw guid. Paging stops at a short page, at `max_list_pages`, or at the first page that repeats an id. The read is `complete` only when the whole list came in one page; two or more pages store their jobs but are not complete. Items under `/jobs/internal/` are skipped. The final URL must also keep exactly the paging query asked for (`per_page` and `offset`, each once, nothing else, 2026-12-24); a same-host redirect to any other query (such as `?per_page=1`) is refused like another address. Custom domains are not detected; the owner sets them in Edit.
+  - Workable (2026-12-23): `GET https://www.workable.com/api/accounts/{token}?details=true`, the documented public endpoint. Its redirect is followed only to the exact path `apply.workable.com/api/v1/widget/accounts/{token}` (same token) and only when that host's robots.txt allows it; we never build that URL ourselves. `external_id` is `shortcode` (`^[A-Za-z0-9]{4,32}$`). `posted_at` is `published_on`, else `created_at`. Detection: `apply.workable.com/{account}/...` and `www.workable.com/api/accounts/{account}`; the old `{account}.workable.com` pattern is not used. The job link (2026-12-24) is `url`, else `shortlink`, only when it is https on `apply.workable.com` (no port, no user); a link on any other host is never stored and the job gets `https://apply.workable.com/j/{shortcode}`, the form of the real feed; `application_url` on another host is dropped.
+  - Rules for Pinpoint, Teamtailor and Workable: every request passes the adapter's `stay` (exact host and path of this token's feed), so a redirect off the feed is never sent and gives `board_not_found`, `complete=False`, nothing stored. Then the final URL must be exactly this token's feed address, else the same result. A redirect to Workday, SmartRecruiters, Keka or Darwinbox gives `not_read_system` with the system named. An entry whose id cannot be read, or two entries with one id, make the read incomplete. Never build an apply link; never request `RawJob.url`.
+  - **Feed rules** (`feeds` in `config/sources.yaml`, one `FeedRule` per hiring system): `empty_is_proof: false` means an empty, well-formed answer never counts a miss for an old source; with no open source under that key the company gets `needs_manual_check` (`no_jobs_found`), and a delegated empty read saves no board; and a read with 0 jobs while 3 or more are open under the key is not complete for closing. `may_close: false` means a read of that kind closes nothing at all (neither its own key nor old sources); `run._may_count_misses` checks it before `store.complete_for_closing`. Greenhouse, Lever and Ashby are (true, true); Pinpoint, Teamtailor and Workable are (false, false) until the Lead reads the owner-approved samples. Their jobs are still found, stored and scored.
   - Vendor JSON is validated with Pydantic models of the documented fields (unknown fields ignored). A wrong top-level shape gives `schema` and `complete=False`. A single bad entry is counted in `skipped_invalid`, and its id (if readable) still goes into `seen_external_ids`.
-  - `posted_at` only when the feed states a publish or create time (Greenhouse `first_published` if present, Lever `createdAt`, Ashby `publishedAt`). Never use an update time as the posted date.
+  - `posted_at` only when the feed states a publish or create time (Greenhouse `first_published` if present, Lever `createdAt`, Ashby `publishedAt`, Teamtailor `pubDate`, Workable `published_on` else `created_at`; Pinpoint has none). Never use an update time as the posted date.
   - `external_id` is the id from the feed as a string. `source_key` is the token, site or board name, lower-cased.
 - **Careers page reader** (source B, ADR-005: no browser), in this order:
   1. GET the careers URL (`accept: text/html`).
-  2. `detect_board` on the final URL and the HTML (links, iframes, scripts). Greenhouse, Lever or Ashby found: call that adapter with the token and return its result, with `detected` set. The pipeline saves the board on the company, so later runs use the adapter directly. Another system found (workday, smartrecruiters, ...): put it in `detected` and go on.
+  2. `detect_board` on the final URL and the HTML (links, iframes, scripts). A board of a system we read (any `ADAPTERS` kind) found: call that adapter with the token and return its result, with `detected` set. One board per page (2026-12-23): only a page whose board links name exactly one distinct (system, token, region) delegates; tokens are compared without case, so one board in two spellings is one board. When the page links two or more different boards, `detect_board` returns the first system with no token, so nothing is delegated or saved and the page is read as a page. A board with a token is delegated before the not-read link check. The pipeline saves the board on the company, so later runs use the adapter directly. Another system found (workday, smartrecruiters, ...): put it in `detected` and go on.
   3. JSON-LD `JobPosting` objects on the page: each becomes a `RawJob` (`external_id` = `identifier.value`, else the canonical URL). A `validThrough` date in the past is skipped and counted in `skipped_expired`.
   4. Job links on the page: same registrable domain, path matches `careers_page.job_link_patterns`, and one of the link's texts passes `title_matches` (that text is the title). Links already covered by a posting of step 3 are skipped. Open at most `max_job_pages_per_company` of them; more makes the read incomplete. Each page: JSON-LD if present, else title = link text and text = `main_text`. Steps 3 and 4 both always run (N6).
      Any other link is never opened and never counted: buttons such as "Apply", "Learn more" or "Read more" (N7, changed 2026-12-22) and links naming a job outside the owner's roles (job-word rule removed 2026-12-22). Only role links and postings can make a read complete, so a page with neither keeps a manual-check kind and closes nothing.
-  5. Nothing found: `needs_browser` if the visible text is shorter than `min_text_chars`, else `no_jobs_found`. A careers URL, redirect hop, final page or job page on a system we do not read (Workday, SmartRecruiters, Keka, Darwinbox) gives `not_read_system` with the system and link, and is never complete.
+  5. Nothing found: `needs_browser` if the visible text is shorter than `min_text_chars`, or if `detected` names a `JS_ONLY` system (Phenom, Oracle Cloud, Eightfold, TurboHire; 2026-12-23) whatever the text length; else `no_jobs_found`. A `JS_ONLY` page keeps the system in `detected` (saved as `detected_system`), is `complete=False` and closes nothing; with no job links found, the careers page is its only request (robots.txt aside). A not-read link on the same page still wins (`not_read_system`). A careers URL, redirect hop, final page or job page on a system we do not read (Workday, SmartRecruiters, Keka, Darwinbox) gives `not_read_system` with the system and link, and is never complete.
   - `complete` is True only when steps 3 and 4 both finished without error and within the page limit. If the result has 0 jobs while this company had 3 or more open careers-page jobs, the pipeline treats it as incomplete (a page redesign must not close everything).
-- **Manual add** (source E): `raw_job_from_url` refuses denied domains (`denied_domain`, the API tells the owner to paste the text instead). A job URL of Greenhouse, Lever or Ashby (`board_from_job_url`) is read through that adapter's `fetch_one`. Any other page: JSON-LD `JobPosting`, else `og:title` or `<title>` plus `main_text`. If no title can be found: `no_jobs_found`. `raw_job_from_text` needs a title, a company and at least 200 characters of text. Its `external_id` is the sha256 of the URL if given, else of the text. Manual jobs skip the intake filter (the owner chose them) and are never closed by a run.
+- **Manual add** (source E): `raw_job_from_url` refuses denied domains (`denied_domain`, the API tells the owner to paste the text instead). A job URL of any system we read (`board_from_job_url`: Greenhouse, Lever, Ashby, Pinpoint `{sub}.pinpointhq.com/[locale/]postings/{uuid}`, Teamtailor `{sub}.teamtailor.com/jobs/{digits}-{slug}`, Workable `apply.workable.com/{account}/j/{shortcode}`) is read through that adapter's `fetch_one`. Any other page: JSON-LD `JobPosting`, else `og:title` or `<title>` plus `main_text`. If no title can be found: `no_jobs_found`. `raw_job_from_text` needs a title, a company and at least 200 characters of text. Its `external_id` is the sha256 of the URL if given, else of the text. Manual jobs skip the intake filter (the owner chose them) and are never closed by a run.
 - **Normalising:**
   - `normalise_title`: NFKC, lower case, `&` to `and`, punctuation to spaces, drop requisition codes (`(R-12345)`, `[JR123]`, `#123`), drop a trailing `- <known city>` or `(<known city>)`, collapse spaces.
   - `normalise_company`: NFKC, lower case, drop legal suffixes at the end only (`private limited`, `pvt ltd`, `pvt`, `ltd`, `limited`, `inc`, `llc`, `llp`, `plc`, `gmbh`, `corp`, `corporation`, `co`), drop punctuation, collapse spaces. Never drop real words such as `technologies`, `labs` or `india`.
@@ -724,7 +810,11 @@ Rules for the modules:
   - `updated` when the content hash of the chosen source changes. `reopened` when a closed source is seen again.
   - `count_misses` runs only when `result.complete` is True. Each open source of that (kind, source key) not in `seen_ids` gets `missing_count + 1`. At `jobs.close_after_misses` it is closed. A seen source gets `missing_count = 0`. A job is open while any of its sources is open. Manual sources are never counted.
   - A failed or incomplete read never closes anything.
-  - **Old sources after a switch** (ADR-013 point 3): a source read by a run keeps `meta.read_for` = the company id it was read for. After each complete read of the company's current source, its open sources under an older key with that mark count a miss. A paste (manual add, no company id) never sets the mark and drops it from a source it touches, so a job the owner pasted again is never closed as an old source; the next run read sets the mark again. A pasted Greenhouse, Lever or Ashby link always reopens its job (no `source_id_conflict` for a paste). Changed 2026-12-22 (B8-g).
+  - **Old sources after a switch** (ADR-013 point 3): a source read by a run keeps `meta.read_for` = the company id it was read for. After each complete read of the company's current source, its open sources under an older key with that mark count a miss. A paste (manual add, no company id) never sets the mark and drops it from a source it touches, so a job the owner pasted again is never closed as an old source; the next run read sets the mark again. A pasted link of a system we read always reopens its job (no `source_id_conflict` for a paste). Changed 2026-12-22 (B8-g).
+- **Feed check** ("find this company's feed", ADR-012 point 8, 2026-12-23). For one company, `find_feeds` tries its slug on each official feed and shows the owner what each answered. Order: the system the row hints at (`ats` or `detected_system` equal to a feed kind), then registry order. Tokens per system: `INFO.candidates(slug)`, the slug and then the slug without hyphens (Teamtailor: `{slug}.teamtailor.com`), at most `finder.candidates_per_system`. Each probe is the cheapest official call of that system, through the polite client. Status: `found` (in shape, at least one job), `empty` (in shape, no jobs; never confirmable), `not_found` (a 404 only, on the feed's own host), `unsure` (anything else: robots.txt, 403, 429, 5xx, time-out, `schema`; a redirect off the feed, which is never requested, gives `board_not_found` with the note "moved to {host}"; the request limit and the time limit give the note "request limit" or "time limit" and no error kind). The note is `FinderProbe.note`, in `pipeline/feed_finder.py`. It stops at the first `found`; "Look further" repeats the check with `skip`. Limits per press: at most `finder.max_probes` (12) probes, at most `finder.max_requests` requests (robots.txt and redirects included), and no hop starts after `finder.max_seconds`; the finder's client has `finder.max_redirects`, no retries and its own time-out `finder.request_timeout_seconds`. The request cap and the deadline are checked before every hop, not once per probe: the finder hands the client a guarded `stay`. Greenhouse, Lever and Ashby pass no `stay` of their own, so inside the finder (2026-12-24) that guard lets their probe hop only on the host it asked for and only to an address their `is_feed_url` names: any other hop is refused unsent (no request, no robots.txt read, so no body of another host is read) and the probe is `unsure` with `board_not_found` and "moved to {host}"; and any probe whose answer came from another host than the one asked is `unsure` "moved to {host}", never `found` or `empty`, unless the adapter's own `stay` allowed the hop onto another of its system's feed addresses (Workable's hop to `apply.workable.com`). Runs are unchanged. One hop can cost at most `(max_redirects + 2) * (max_retries + 1)` = 4 requests, because a robots.txt read can itself be redirected. When `used + 4 > finder.max_requests` (`used` is the client's `stats()["requests"]` since the press began) the hop is refused, nothing is sent for it, and the probe is `unsure` with "request limit"; the probes not started yet are listed the same way. The deadline (2026-12-24) uses the same per-hop check: once `finder.max_seconds` have passed, no hop starts; the probe is `unsure` with "time limit" and every later probe is "time limit" with no request. So a press ends within `max_seconds` plus the time of the one hop that was going. One hop is at most 4 requests, each after the domain's gap (at most `max(http.min_gap_seconds, http.max_crawl_delay_seconds)`) and each at most 8 times `finder.request_timeout_seconds` (connection, TLS, send, first answer bytes, and the body cut after 3 time-outs plus one read) while the server answers each step within the time-out: with the shipped config one hop is at most 4 x (30 + 80) = 440 s, a press at most 500 s; a usual hop takes a few seconds. Not bounded by config: the DNS look-up, and a server that sends its header lines byte by byte. A normal press is 12 probes and about 24 requests. A hit is only a suggestion: a token is just a name. Nothing is saved until the owner presses "Use this board". Letter case (2026-12-24): Pinpoint, Teamtailor and Workable lower-case the token (their names are not case sensitive), and the finder compares a probe's token with the planned one, and `skip` with the plan, without letter case; a probe keeps the adapter's form, so a board posted as "KestrelLabs" is found, confirmed and stored as "kestrellabs".
+- **Confirm a feed**: the confirm route probes again exactly the posted (system, token) (it never trusts the browser's copy); a token the adapter's rule refuses gives `bad_url` and no request. That probe reads the board as it is now (2026-12-24): its client is the finder's with `cache_ttl_minutes: 0` (`confirm_http_config`), so no page comes from the page cache (a request that the cache can make conditional may get a 304, the server's own word that the board did not change). robots.txt, its cache, the 2-second gap, the request cap and the lock apply as for every read; with robots.txt cached by the find press a confirm makes 1 or 2 requests (2 for Greenhouse and Workable). A Teamtailor board is taken only in the form the finder probes, `{name}.teamtailor.com` in any letter case; any other host is 422 "This board name is not valid for this hiring system." with no request (a custom Teamtailor host comes only through careers-page detection or Edit). `confirm_feed` refuses (`FeedNotConfirmable`) unless the status is `found` with at least one job, so an empty, not found or unsure probe is refused alike (an empty wrong board would close real careers-page jobs), then writes only `ats`, `ats_token`, `ats_region`, `check_status = unverified` and `last_error_kind = None`. It never touches jobs or job sources and closes nothing. After a switch to Greenhouse, Lever or Ashby, old careers-page sources close by the old-sources rule above, after 2 complete reads of the new feed in which their job is not seen. After a switch to Pinpoint, Teamtailor or Workable nothing closes while that kind's `may_close` is false.
+- **Run lock**: the feed check, its confirm and `seed-fixes --apply` each take the run lock with `start_run(..., dry_run=True, ..., stale_minutes=run.stale_minutes)` before their first request or write, and end the row with `finish_lock_run` in `finally`; an unexpected error ends it `failed` (the routes and the CLI `find-feeds` alike, 2026-12-24). Every lock taker passes `run.stale_minutes` from config; `start_run` has no age in code (left out, it reads `run.stale_minutes` from `config/sources.yaml`). In the routes a failure to finish the lock row never changes the answer: it is logged by exception type, and the row is abandoned after `run.stale_minutes`. The app routes use trigger `manual` with `only` = the slug; the CLI uses trigger `cli`. So no run and no second press fetches at the same time, and each press leaves one finished dry run row.
+- **Seed fixes** (`config/seed_fixes.yaml`, no migration). Seed sync never changes a row, so a fixed seed link needs its own path. Each fix names `slug`, `field` (`careers_url`, `ats` or `ats_token`), `was`, `now` and `why`. `plan` gives each fix a status: `apply` (an `origin = seed` row whose field still equals `was`), `done` (already `now`), `owner_changed` (any other value: never touched), `removed` (the company is removed: never touched), `missing` (no such row). `apply` writes only `apply` rows and checks the value again at write time. It resets `check_status`, `last_error_kind` and `detected_system` only for a link or token change, or an `ats` change where the old or new value is a system we read; a note-only `ats` rename (oracle -> oraclecloud) keeps `detected_system`. Never touches jobs or job sources. `config/companies.yaml` holds the `now` values too, so a fresh install is right.
 - **Company check status** after each fetch (never in a dry run): complete read: `verified`. Error kind in `MANUAL_CHECK_KINDS`: `needs_manual_check`. Other errors: `failed`. `last_checked_at` and `last_error_kind` are set every time. `unverified` only before the first check.
 - **Runs:**
   - `start_run` refuses a second run while a row with status `running` has a heartbeat newer than `run.stale_minutes` (`RunInProgress`, API 409). Older running rows become `abandoned`. A partial unique index allows at most one `running` row per user.
@@ -743,7 +833,8 @@ Polite client rules (ADR-012, all tested with a fake clock and `respx`):
 - Every request sends the configured `User-Agent`, never cookies (the cookie jar is cleared after each response) and never an auth header.
 - Cache under `data/cache/http/`: a URL fetched within `cache_ttl_minutes` is served from the cache with no request. After that, a request with `If-None-Match` / `If-Modified-Since` when the cache has them; 304 serves the cached body.
 - 429, 5xx, time-outs and network errors are retried up to `max_retries` times, waiting `Retry-After` (capped at `max_backoff_seconds`) or `backoff_seconds * 2^attempt`. 401 and 403 give `login_required` and the domain is not asked again in this run. After `host_failure_limit` failures in a row, the domain gives `host_circuit_open` for the rest of the run.
-- The body is read in chunks and stopped above `max_response_mb` (`too_large`).
+- The body is read in chunks and stopped above `max_response_mb` (`too_large`). The official feeds get `max_feed_mb` instead, per hop: when `adapters.is_feed_url(hop)` says yes, or when the read passed a `stay` rule (a plain `feed_read` flag; `stay` is not asked again for this), so a Teamtailor custom domain gets it, but a careers page hop to some site's `/jobs.rss` keeps the page limit. robots.txt never gets the feed limit.
+- A caller's `stay` is asked exactly once per hop, hop 0 included, after the denylist and not-read checks and before DNS, robots.txt and the request (a cache hit asks it once more, on the cached final URL). A no raises `OffFeedRedirect`; that hop and its robots.txt are never requested. `stay=None` (careers pages, Greenhouse, Lever, Ashby) keeps the old behaviour.
 - Registrable domain: the last two labels of the host, or the last three when the second-last label is one of `co`, `com`, `net`, `org`, `gov`, `ac`, `edu`, `res`, `gen`, `firm`, `ind` and the last label has two letters (so `x.co.in` -> `x.co.in`, `a.b.example.com` -> `example.com`).
 - Logs hold the host, status and error kind only. Never a body, never a query string.
 
@@ -763,10 +854,16 @@ Seeds are inserted with `origin = seed` and `check_status = unverified`. A seed 
 
 ### 12.4 Config files
 
-- `config/sources.yaml`: written by the Lead (see the file). The loader rejects `min_gap_seconds` below 2.
+- `config/sources.yaml`: written by the Lead (see the file). The loader rejects `min_gap_seconds` below 2. Added 2026-12-23:
+  - `http.max_feed_mb` (25, at most 50): the size limit for the official feeds only (`adapters.is_feed_url`, or a read that passed a `stay`). Pages keep `max_response_mb`.
+  - `lists.teamtailor_page_size` (100, at most 100): Teamtailor's documented default.
+  - `jobs.source_priority`: `[greenhouse, lever, ashby, pinpoint, teamtailor, workable, careers_page, manual]`, each kind exactly once.
+  - `feeds` (required): one `{empty_is_proof, may_close}` rule per hiring system (12.2 "Feed rules"). The loader refuses a missing kind, a repeated kind and an unknown key (a typo such as `teamtalor`). A repeated key anywhere in `sources.yaml` is refused too. A new kind starts with both false.
+  - `finder` (required): `candidates_per_system` (2, at most 2), `max_seconds` (60, at most 300), `max_requests` (30, at most 40, robots.txt and redirects included), `max_redirects` (2, at most 2), `max_retries` (0, must be 0: the request cap counts on it), `request_timeout_seconds` (10, 1 to 20: the finder's client, each step of a request; it bounds the time of one hop), `sample_titles` (3, at most 3), `max_probes` (12, at most 12: probes per press), `max_slugs` (10, at most 10: companies per `find-feeds` call). A press never refreshes its lock row's heartbeat, so the loader refuses a file whose longest press (`worst_press_seconds` in `pipeline/config.py`: `finder.max_seconds` plus one hop, 500 s with the shipped values) is not shorter than `run.stale_minutes` (2026-12-24).
 - `config/roles.yaml`: `families` (keys `data_scientist`, `ml_engineer`, `genai_engineer`, `data_analyst`, `data_engineer`), each with `label`, `include` phrases and optional `exclude` phrases, plus `exclude_titles` (for example director, vice president, vp, head of, chief, principal, distinguished, sales, recruiter). Include phrases cover the master prompt section 4 roles "and related", for example: data scientist, data science, decision scientist, applied scientist, machine learning, ml engineer, mlops, ai engineer, ai ml, deep learning, computer vision, nlp, genai, generative ai, llm, prompt engineer, data analyst, business analyst, product analyst, analytics, business intelligence, bi developer, data engineer, analytics engineer, etl, big data, data platform. A test holds at least 60 made-up titles with the expected family or skip.
 - `config/locations.yaml`: `tier1` (Ahmedabad, Gandhinagar, GIFT City, Pune, Bangalore), `tier2` (Hyderabad), `aliases` (for example Bangalore: bangalore, bengaluru, blr; GIFT City: gift city, gift-city, giftcity; Gurgaon: gurgaon, gurugram; and the other cities used in companies.yaml), `india_markers` (india, the state names), `foreign_markers` (country names and large foreign cities), `remote_words` (remote, work from home, wfh, anywhere), `hybrid_words` (hybrid).
-- `config/companies.yaml`: the watchlist seeds (about 150), every one `status: unverified`. The Lead writes it from the seed research.
+- `config/companies.yaml`: the watchlist seeds (about 150), every one `status: unverified`. The Lead writes it from the seed research. A row with `ats` set to a system we read must have `ats_token` ("ats_token is required for every hiring system we read").
+- `config/seed_fixes.yaml` (Lead, 2026-12-23): the list of seed fixes, `{slug, field, was, now, why}` each (12.2 "Seed fixes"). The loader refuses two fixes of the same field of one seed and a fix whose `was` equals `now`. A test checks that every `now` equals the value in `companies.yaml`.
 
 ### 12.5 API (Phase 1)
 
@@ -791,18 +888,32 @@ CompanyOut    = { id, name, slug, careers_url: str | null, ats: str | null, ats_
                   detected_system: str | null, open_jobs: int }
 CompanyIn     = { name, careers_url?, ats?, ats_token?, ats_region?, category?, cities? }
 CompanyPatch  = any fields of CompanyIn, plus watch?
-RunCounts     = { companies, companies_ok, companies_failed, fetched, kept, skipped_role,
+RunCounts     = { companies, companies_ok, companies_needs_check, companies_failed, fetched, kept, skipped_role,
                   skipped_location, skipped_invalid, skipped_expired, new, updated, unchanged,
                   merged, reopened, closed }            (all int)
 RunOut        = { id, trigger, dry_run, status, started_at, finished_at: str | null,
                   duration_ms: int | null, only: [str] | null, totals: RunCounts, llm_calls: int,
                   cost_inr: float }
 RunDetailOut  = RunOut + { by_source: { <kind>: RunCounts }, companies: [RunCompanyLine], errors: [RunError] }
-RunCompanyLine= { slug, kind: str | null, status: "ok" | "failed" | "skipped", fetched, kept, new,
-                  closed, error_kind: str | null }
-RunError      = { slug: str | null, kind: str }      (short codes only, never page text)
+RunCompanyLine= { slug, kind: str | null, status: "ok" | "needs_check" | "failed" | "skipped", fetched,
+                  kept, new, closed, error_kind: str | null, detected: str | null, link: str | null }
+RunError      = { slug: str | null, kind: str }      (short codes only, never page text; every code
+                  a run writes is listed in pipeline/codes.py, every_kind(), and has plain words
+                  in the frontend's reasons.ts: a page never shows a raw code)
 RunStartIn    = { dry_run?: bool, only?: [str] }
-MetaOut       = { families: [{ key, label }], cities: [str], source_kinds: [str], categories: [str] }
+MetaOut       = { families: [{ key, label }], cities: [str], source_kinds: [str], categories: [str],
+                  ats_kinds: [{ key, label, may_close: bool }] }  (ADAPTERS, in registry order;
+                  may_close from sources.yaml feeds, the value confirm-feed answers)
+FindFeedIn    = { skip?: [{ system, token }] }        (the boards already tried, never a line that hit the
+                  request or time limit, for "Look further";
+                  default [], at most 50 items, system one of ats_kinds, token 1 to 200 characters)
+FeedProbeOut  = { system, token, region, status: "found" | "empty" | "not_found" | "unsure",
+                  job_count: int | null, more: bool, board_name: str | null, sample_titles: [str],
+                  board_url: str | null, error_kind: str | null, note: str | null }
+FindFeedOut   = { probes: [FeedProbeOut] }
+ConfirmFeedIn = { system, token, region?: "global" }  (only "global"; the feed check reads no EU host)
+                  (both feed bodies refuse extra fields: 422)
+ConfirmFeedOut= CompanyOut + { old_open_jobs: int, may_close: bool }
 ```
 
 | Method | Path | What it does |
@@ -816,7 +927,11 @@ MetaOut       = { families: [{ key, label }], cities: [str], source_kinds: [str]
 | GET | `/api/runs` | The latest 50 `RunOut`, newest first |
 | GET | `/api/runs/{id}` | `RunDetailOut` or 404 |
 | POST | `/api/runs` | `RunStartIn` -> 202 `RunOut` (runs in the background). 409 "A run is already in progress." 422 for an unknown slug in `only`. |
-| GET | `/api/meta` | `MetaOut`, from the config files |
+| POST | `/api/companies/{id}/find-feed` | `FindFeedIn` -> `FindFeedOut` (2026-12-23). Tries the slug on the official feeds (12.2 "Feed check"), with the page cache as a run uses it. Writes nothing to companies, jobs or job sources; its only write is its own finished dry run row (trigger `manual`, `only` = the slug), one per press. Holds the run lock for the whole press: 409 "A run is already in progress." for a busy worker, a running row or a second press. 404 "Company not found." for another user's company, 422 "This company was removed. Add it back first.", 422 for a bad body, 422 "This board name is not valid for this hiring system." for a Teamtailor `skip` token not in the form `{name}.teamtailor.com` (no request). A failure to finish the lock row keeps the answer (200 with the probes). |
+| POST | `/api/companies/{id}/confirm-feed` | `ConfirmFeedIn` -> `ConfirmFeedOut` (2026-12-23). Only after the owner pressed "Use this board". Probes again exactly the posted (system, token), with no page from the cache, then `confirm_feed`, then commits; the lock row is finished (`failed` after an unexpected error, which commits nothing). 404 "Company not found.", 422 "This company was removed. Add it back first.", 422 for a bad body (`region` "eu" included), 422 "This board name is not valid for this hiring system." for a token the adapter's rule refuses or a Teamtailor host not in the form `{name}.teamtailor.com` (no request is made), 409 "A run is already in progress." as for find-feed, 409 "This board lists no jobs, so it cannot be confirmed." unless the fresh probe is `found` with jobs (empty, not found and unsure alike). Writes only the 5 fields of 12.2 "Confirm a feed" (and `updated_at`), never job sources. |
+| GET | `/api/meta` | `MetaOut`, from the config files; `ats_kinds` from `ADAPTERS`, each with `may_close` from `sources.yaml` `feeds` |
+
+Both feed routes answer 403 "Missing app header." without `X-JobHunter: 1` and 500 "config/<name>.yaml is missing or invalid." for a broken config file (before the lock, no request).
 
 Every time in a response is ISO 8601 with an offset (`Z` or `+00:00`).
 
@@ -833,6 +948,8 @@ Resume routes change (Phase 0 QC item 8): `PUT /api/resume/facts` takes `{ facts
 
 - `python -m jobhunter.cli run-pipeline [--dry-run] [--only slug1,slug2]` runs in the foreground and prints counts per source kind and errors by kind, never page text. Exit code 0 for `ok` or `partial`, 1 for `failed`, 2 when a run is already in progress.
 - `python -m jobhunter.cli sync-companies` inserts new seeds and prints how many.
+- `python -m jobhunter.cli find-feeds --only slug1,slug2` (2026-12-23) tries 1 to `finder.max_slugs` (10) watchlist companies (slugs comma or space separated) on the official feeds of `ADAPTERS` and prints one line per probe (slug, system, token, status, job count with "+" when it is only a lower bound, board name, and the note or error kind when unsure; never titles). No "all". It writes nothing to companies, jobs or job sources: confirming a board is a click in the app only. It takes the run lock first and leaves one finished dry `cli` run row. One finder client serves the whole call, and `find_feeds` runs once per slug, so the request cap holds per company. Before each company it refreshes the heartbeat of its lock row (`refresh_lock_run`, 2026-12-24), so a call with several slow companies never loses the lock to `run.stale_minutes`. Exit 0 when done, 1 for a config error, a wrong number of slugs or an unknown slug (not on the watchlist, or removed), 2 when a run is already in progress (no request sent).
+- `python -m jobhunter.cli seed-fixes [--apply]` (2026-12-23) prints the plan of `config/seed_fixes.yaml`, one line per fix (status, slug, field; no values) and the count per status. Without `--apply` it only reads, needs no lock and writes nothing. With `--apply` it takes the run lock (a dry `cli` run row, with `run.stale_minutes` from `config/sources.yaml`), writes the `apply` fixes and prints how many; a failed apply is rolled back and its lock row ends `failed`. No network. Exit 0 when done, 1 for a bad fixes file (or, with `--apply`, a broken `config/sources.yaml`), 2 for `--apply` while a run is going (nothing written).
 - `./jh.ps1 run-pipeline` and `make run-pipeline` pass their extra arguments on.
 
 ### 12.7 Screens (frontend)

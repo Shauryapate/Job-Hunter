@@ -144,6 +144,16 @@
 .co-check .status-slate {
   color: var(--color-muted);
 }
+/* A long status wraps: it never makes the column, and so the table, wider than its box. */
+.co-check .status {
+  align-items: flex-start;
+  white-space: normal;
+}
+.co-check .status > .icon {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 0.1em;
+}
 .co-when {
   display: flex;
   flex-wrap: wrap;
@@ -153,12 +163,15 @@
   font-size: var(--text-label);
   font-variant-numeric: tabular-nums;
 }
-.co-kind,
 .co-mono {
   font-family: var(--font-outlier);
 }
-.co-kind {
+.co-reason {
+  margin-top: var(--space-3xs);
   color: var(--color-ink-2);
+  font-size: var(--text-label);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .co-jobs {
   white-space: nowrap;
@@ -200,6 +213,258 @@
   overflow-wrap: anywhere;
 }
 
+/* ---------- feed check (Find feed, probe lines, confirm) ---------- */
+.co-feed {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+  animation: hm-fade-in var(--dur-short) var(--ease-out);
+}
+.co-feed-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+/* An empty status line stays in the page (a live region) but takes no space and no grid gap. */
+.co-feed-status[data-empty="true"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.co-feed-status > span {
+  min-width: 0;
+}
+.co-feed .alert {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.co-probes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.co-probes:focus-visible {
+  outline-offset: 4px;
+}
+.co-probes:focus:not(:focus-visible) {
+  outline: none;
+}
+.co-probe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-input);
+  background: var(--color-paper);
+}
+.co-probe[data-status="found"] {
+  border-color: var(--color-rule-2);
+}
+.co-probe-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-sm);
+  min-width: 0;
+}
+.co-probe-system {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.co-probe-token {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-ink-2);
+  font-size: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.co-probe-head .status {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.co-probe-said {
+  min-width: 0;
+}
+/* An unsure line: only "Could not check:" is bold; the reason reads as normal text. */
+.co-probe-head .status-amber {
+  font-weight: 400;
+}
+.co-probe-head .status-amber .co-probe-label {
+  font-weight: 500;
+}
+.co-probe-found {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.co-probe-facts {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 0 var(--space-sm);
+  font-size: var(--text-ui);
+}
+.co-probe-board {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.co-probe-count {
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.co-probe-titles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: var(--text-label);
+}
+.co-probe-titles > li {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.co-probe-actions,
+.co-feed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+}
+.co-feed-actions:empty {
+  display: none;
+}
+/* "Open board" has the size of the buttons next to it. */
+.co-probe-actions .link {
+  font-size: var(--text-ui);
+}
+/* The confirm step sits inside the probe line: a rule above it, no box of its own (two levels at most). */
+.co-feed-confirm {
+  min-width: 0;
+  padding: var(--space-xs) 0 0;
+  border-top: 1px solid var(--color-rule);
+  border-radius: 0;
+  background: none;
+}
+.co-feed-confirm-text {
+  display: grid;
+  gap: var(--space-2xs);
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.co-feed-confirm-text p,
+.co-feed-saved p {
+  margin: 0;
+  font-size: var(--text-ui);
+  overflow-wrap: anywhere;
+}
+.co-feed-saved {
+  min-width: 0;
+  animation: hm-fade-in var(--dur-short) var(--ease-out);
+}
+.co-feed-saved p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.co-feed-saved-icon {
+  align-self: center;
+  color: var(--color-success);
+}
+.co-feed-saved:focus:not(:focus-visible) {
+  outline: none;
+}
+/* Find feed keeps one width while it is busy, so the table columns do not move:
+   both labels sit in one grid cell and the one not in use is hidden. */
+.co-find-text {
+  display: inline-grid;
+}
+.co-find-text > * {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+}
+.co-find-text[data-busy="true"] > .co-find-idle,
+.co-find-text:not([data-busy="true"]) > .co-find-busy {
+  visibility: hidden;
+}
+/* The hidden spinner of an idle button does not turn. */
+.co-find-text:not([data-busy="true"]) .icon-spin {
+  animation: none;
+}
+/* Pause and Resume share one width the same way, so Remove does not move. */
+.co-two-words {
+  display: inline-grid;
+}
+.co-two-words > * {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.co-two-words[data-second="true"] > :first-child,
+.co-two-words:not([data-second="true"]) > :last-child {
+  visibility: hidden;
+}
+/* The place of Find feed on a row without it: the other buttons stay where they are on every row. */
+.co-slot {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* A busy button keeps focus (aria-disabled), so it must not look pressable. */
+.co-page :is(.btn-primary, .btn-secondary, .btn-ghost)[aria-disabled="true"]:active {
+  transform: none;
+}
+@media (hover: hover) {
+  .co-page .btn-primary[aria-disabled="true"]:hover {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+  }
+  .co-page .btn-secondary[aria-disabled="true"]:hover {
+    background: var(--color-paper);
+  }
+  .co-page .btn-ghost[aria-disabled="true"]:hover {
+    background: transparent;
+    color: var(--color-ink-2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .co-feed,
+  .co-feed-saved {
+    animation: none;
+  }
+}
+
 /* ---------- edit form ---------- */
 .co-edit {
   display: grid;
@@ -231,7 +496,8 @@
   .co-table tbody {
     display: block;
   }
-  .co-table thead th {
+  .co-table thead th,
+  .co-table thead th:is(:nth-child(2), :nth-child(3), :nth-child(4)) {
     width: auto;
   }
   .co-table tr:is(.co-main, thead tr) {
@@ -311,7 +577,21 @@
     flex-wrap: wrap;
     justify-content: flex-start;
   }
+  /* On a phone the buttons wrap from the left: an empty place would only leave a gap. */
+  .co-slot {
+    display: none;
+  }
   .co-table .co-main > .co-acts {
     white-space: normal;
+  }
+  /* On a phone a tooltip is no help: a board name or a title may take 2 lines, then ends in "…". */
+  .co-probe-board,
+  .co-probe-titles > li {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

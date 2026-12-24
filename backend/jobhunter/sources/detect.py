@@ -1,40 +1,25 @@
 """Find the hiring system behind a careers page or a job link (ARCHITECTURE section 12.2).
 
-Greenhouse, Lever and Ashby are found with their board token, so an adapter can read them.
-Other systems are found by host name only (no token). Of those, the careers reader reads none of
-Workday, SmartRecruiters, Keka and Darwinbox (``not_read_system`` for one URL, ``not_read_link``
-for a whole page, ADR-012 point 8); the others are named and read like any careers page.
+A supported board (one of sources/adapters.py ADAPTERS) is found with its token, so its adapter
+can read it. Other systems are found by host name only (no token). Of those, the careers reader
+reads none of Workday, SmartRecruiters, Keka and Darwinbox (``not_read_system`` for one URL,
+``not_read_link`` for a whole page, ADR-012 point 8); the others are named and read like any
+careers page. The careers reader says a page of Phenom, Oracle Cloud, Eightfold or TurboHire
+(``JS_ONLY``) with no jobs found needs a browser.
 """
 
 from __future__ import annotations
 
-import contextlib
 import re
 from collections.abc import Iterator
 from typing import Final
-from urllib.parse import parse_qs, unquote, urlsplit
 
+from jobhunter.sources import adapters
 from jobhunter.sources.base import AtsKind, DetectedBoard, Region
+from jobhunter.sources.urls import JOB_ID_RE, split_url
 
 _URL_RE: Final = re.compile(r"(?:https?:)?//[^\s\"'<>\\)(]+", re.IGNORECASE)
-_TOKEN_RE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
-_JOB_ID_RE: Final = re.compile(r"^[A-Za-z0-9-]{1,100}$")
 _MAX_HTML_CHARS: Final = 2_000_000
-
-_GREENHOUSE_HOSTS: Final = frozenset(
-    {
-        "boards.greenhouse.io",
-        "job-boards.greenhouse.io",
-        "job-boards.eu.greenhouse.io",
-        "boards.eu.greenhouse.io",
-    }
-)
-_GREENHOUSE_API_HOST: Final = "boards-api.greenhouse.io"
-_LEVER_HOSTS: Final[dict[str, Region]] = {"jobs.lever.co": "global", "jobs.eu.lever.co": "eu"}
-_ASHBY_HOSTS: Final = frozenset({"jobs.ashbyhq.com", "api.ashbyhq.com"})
-_RESERVED_FIRST_SEGMENTS: Final = frozenset(
-    {"embed", "v1", "api", "posting-api", "static", "assets"}
-)
 
 # Systems we only name. A host must be a subdomain of one of these suffixes.
 _NAME_ONLY: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
@@ -49,10 +34,12 @@ _NAME_ONLY: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     ("freshteam", ("freshteam.com",)),
     ("workable", ("workable.com",)),
     ("teamtailor", ("teamtailor.com",)),
+    ("pinpoint", ("pinpointhq.com",)),  # {sub}.pinpointhq.com is a board; reserved subs named only
     ("recruitee", ("recruitee.com",)),
     ("oraclecloud", ("oraclecloud.com",)),
     ("phenom", ("phenompeople.com", "phenom.com")),
     ("eightfold", ("eightfold.ai",)),
+    ("turbohire", ("turbohire.co",)),
 )
 # Short-link hosts a system serves itself, with no subdomain: smrtr.io redirects to
 # jobs.smartrecruiters.com, so asking it is already asking SmartRecruiters.
@@ -60,76 +47,21 @@ _SHORT_LINK_HOSTS: Final[dict[str, str]] = {"smrtr.io": "smartrecruiters"}
 # Systems whose pages the careers reader never reads (ADR-012 point 8): no public feed we may
 # use, or job lists that need JavaScript or a login.
 _NOT_READ: Final = frozenset({"workday", "smartrecruiters", "keka", "darwinbox"})
-
-
-def _split(url: str) -> tuple[str, list[str], dict[str, list[str]]] | None:
-    """(host, path segments, query) of an http(s) URL, or None."""
-    text = url.strip()
-    if text.startswith("//"):
-        text = "https:" + text
-    try:
-        parts = urlsplit(text)
-        host = _ascii_host(parts.hostname or "")
-    except ValueError:
-        return None
-    if parts.scheme.lower() not in ("http", "https") or not host:
-        return None
-    segments = [unquote(part) for part in parts.path.split("/") if part]
-    return host, segments, parse_qs(parts.query)
-
-
-def _ascii_host(host: str) -> str:
-    """The host as it is sent: IDNA maps full-width letters and the dots 。．｡ to ASCII.
-
-    A host IDNA cannot encode (an empty or too long label) is only lower-cased.
-    """
-    with contextlib.suppress(UnicodeError):
-        host = host.encode("idna").decode("ascii")
-    return host.lower().rstrip(".")
+# Systems whose job lists are loaded by JavaScript (ADR-005: no browser). Not in _NOT_READ: the
+# company's own careers page is still read. A page of one with no jobs found needs a browser.
+JS_ONLY: Final = frozenset({"phenom", "oraclecloud", "eightfold", "turbohire"})
 
 
 def _board_from_url(url: str) -> DetectedBoard | None:
     """A supported board named by one URL (a board page, an embed script or an API link)."""
-    parsed = _split(url)
+    parsed = split_url(url)
     if parsed is None:
         return None
-    host, segments, query = parsed
-    if host in _GREENHOUSE_HOSTS:
-        token = _greenhouse_token(segments, query)
-        return DetectedBoard(system="greenhouse", token=token) if token else None
-    if host == _GREENHOUSE_API_HOST:
-        wanted = segments[2] if len(segments) > 2 and segments[:2] == ["v1", "boards"] else None
-        if wanted and _TOKEN_RE.match(wanted):
-            return DetectedBoard(system="greenhouse", token=wanted)
-        return None
-    if host in _LEVER_HOSTS:
-        token = _first_segment(segments)
-        if token:
-            return DetectedBoard(system="lever", token=token, region=_LEVER_HOSTS[host])
-        return None
-    if host in _ASHBY_HOSTS:
-        token = _ashby_name(segments)
-        return DetectedBoard(system="ashby", token=token) if token else None
+    for info in adapters.ADAPTERS:
+        board = info.board_from_url(parsed)
+        if board is not None:
+            return board
     return None
-
-
-def _first_segment(segments: list[str]) -> str | None:
-    if segments and segments[0].lower() not in _RESERVED_FIRST_SEGMENTS:
-        return segments[0] if _TOKEN_RE.match(segments[0]) else None
-    return None
-
-
-def _greenhouse_token(segments: list[str], query: dict[str, list[str]]) -> str | None:
-    if segments and segments[0].lower() == "embed":
-        wanted = (query.get("for") or [""])[0]
-        return wanted if _TOKEN_RE.match(wanted) else None
-    return _first_segment(segments)
-
-
-def _ashby_name(segments: list[str]) -> str | None:
-    if len(segments) >= 3 and segments[:2] == ["posting-api", "job-board"]:
-        return segments[2] if _TOKEN_RE.match(segments[2]) else None
-    return _first_segment(segments)
 
 
 def name_only_system(url: str) -> str | None:
@@ -137,7 +69,7 @@ def name_only_system(url: str) -> str | None:
 
     Needs no request: the host name alone decides. The vendor's own home page is not a board.
     """
-    parsed = _split(url)
+    parsed = split_url(url)
     if parsed is None:
         return None
     host = parsed[0]
@@ -182,14 +114,21 @@ def _urls_in(page_url: str, html: str) -> Iterator[str]:
 def detect_board(page_url: str, html: str) -> DetectedBoard | None:
     """The hiring system of a careers page, or None.
 
-    A Greenhouse, Lever or Ashby board with a token wins over a system known by name only. A
-    page with ``gh_jid`` links but no board token cannot be read, so it gives None.
+    A supported board with a token wins over a system known by name only. One board per page
+    (design 2026-12-23 section 3.5): when the links name two or more different boards, the page
+    may show a sister company or a client, so only the first one's system is named, without a
+    token: nothing is delegated or saved. The same board in two spellings is one board. A page
+    with ``gh_jid`` links but no board token cannot be read, so it gives None.
     """
     urls = list(_urls_in(page_url, html))
+    boards: dict[tuple[str, str, Region], DetectedBoard] = {}
     for url in urls:
         board = _board_from_url(url)
-        if board is not None:
-            return board
+        if board is not None and board.token:
+            boards.setdefault((board.system, board.token.casefold(), board.region), board)
+    if boards:
+        first = next(iter(boards.values()))
+        return first if len(boards) == 1 else DetectedBoard(system=first.system)
     for url in urls:
         system = name_only_system(url)
         if system is not None:
@@ -198,38 +137,15 @@ def detect_board(page_url: str, html: str) -> DetectedBoard | None:
 
 
 def board_from_job_url(url: str) -> tuple[AtsKind, str, str, Region] | None:
-    """(system, board token, job id, region) of a link to one job at a supported system."""
-    parsed = _split(url)
+    """(system, board token, job id, region) of a link to one job at a supported board."""
+    parsed = split_url(url)
     if parsed is None:
         return None
-    host, segments, query = parsed
-    found: tuple[AtsKind, str | None, str | None, Region] | None = None
-    if host in _GREENHOUSE_HOSTS:
-        found = ("greenhouse", *_greenhouse_job(segments, query), "global")
-    elif host in _LEVER_HOSTS:
-        found = ("lever", *_two_segments(segments), _LEVER_HOSTS[host])
-    elif host == "jobs.ashbyhq.com":
-        found = ("ashby", *_two_segments(segments), "global")
-    if found is None:
-        return None
-    kind, token, job_id, region = found
-    if not token or not job_id or not _JOB_ID_RE.match(job_id):
-        return None
-    return kind, token, job_id, region
-
-
-def _greenhouse_job(
-    segments: list[str], query: dict[str, list[str]]
-) -> tuple[str | None, str | None]:
-    if segments and segments[0].lower() == "embed":  # /embed/job_app?for=acme&token=123
-        token = (query.get("for") or [""])[0]
-        return (token if _TOKEN_RE.match(token) else None), (query.get("token") or [""])[0] or None
-    if len(segments) >= 3 and segments[1] == "jobs":
-        return _first_segment(segments), segments[2]
-    return None, None
-
-
-def _two_segments(segments: list[str]) -> tuple[str | None, str | None]:
-    if len(segments) >= 2:
-        return _first_segment(segments), segments[1]
-    return None, None
+    for info in adapters.ADAPTERS:
+        found = info.job_from_url(parsed)
+        if found is not None:
+            token, job_id, region = found
+            if not token or not JOB_ID_RE.match(job_id):
+                return None
+            return info.kind, token, job_id, region
+    return None

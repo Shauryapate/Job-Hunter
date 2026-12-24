@@ -331,9 +331,62 @@ export interface RunStartIn {
   only?: string[];
 }
 
+/** A hiring system with an official job feed. `may_close`: may its reads close jobs at all. */
+export interface AtsKindOut {
+  key: string;
+  label: string;
+  may_close: boolean;
+}
+
 export interface MetaOut {
   families: { key: string; label: string }[];
   cities: string[];
   source_kinds: string[];
   categories: string[];
+  ats_kinds: AtsKindOut[];
+}
+
+// Feed check: POST /api/companies/{id}/find-feed and /confirm-feed.
+
+export interface FeedPair {
+  system: string;
+  token: string;
+}
+
+export interface FindFeedIn {
+  skip?: FeedPair[];
+}
+
+export type ProbeStatus = "found" | "empty" | "not_found" | "unsure";
+
+export interface FeedProbeOut {
+  system: string;
+  token: string;
+  region: "global" | "eu";
+  status: ProbeStatus;
+  job_count: number | null;
+  /** true: job_count is only a lower bound ("50+"). */
+  more: boolean;
+  board_name: string | null;
+  sample_titles: string[];
+  board_url: string | null;
+  error_kind: string | null;
+  /** "moved to {host}", "request limit" or "time limit". */
+  note: string | null;
+}
+
+export interface FindFeedOut {
+  probes: FeedProbeOut[];
+}
+
+export interface ConfirmFeedIn {
+  system: string;
+  token: string;
+  region?: "global";
+}
+
+export interface ConfirmFeedOut extends CompanyOut {
+  /** Open jobs of this company from other sources that a run may close later. */
+  old_open_jobs: number;
+  may_close: boolean;
 }

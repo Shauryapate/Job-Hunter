@@ -205,12 +205,17 @@
   font-size: var(--text-ui);
   font-variant-numeric: tabular-nums;
 }
-.run-error {
+/* A sentence, so body text. No wrap: the icon stays beside the first line. */
+.run-lines > .run-error {
+  flex-wrap: nowrap;
   align-items: flex-start;
-  font-family: var(--font-outlier);
-  font-size: var(--text-label);
+}
+.run-error > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .run-error > .icon {
+  flex: none;
   margin-top: 0.2em;
   color: var(--color-error);
 }

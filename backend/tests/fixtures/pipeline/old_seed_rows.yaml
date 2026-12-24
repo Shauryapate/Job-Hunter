@@ -1,0 +1,137 @@
+# The old seed rows of the companies that config/seed_fixes.yaml changes, as they were in
+# config/companies.yaml at commit 65ca07a (before the seed fixes). These are the project's own
+# public seed rows, not personal data. Only the fields the seed-fixes test needs are kept.
+# tests/pipeline/test_seed_fixes.py builds its "old database" from this file, never from the
+# fix list itself, so the test can catch a wrong `was` value.
+
+companies:
+- name: Acko
+  slug: acko
+  careers_url: https://www.acko.com/careers/
+  ats: unknown
+  ats_token: null
+- name: Aditya Birla Capital
+  slug: aditya-birla-capital
+  careers_url: https://www.adityabirlacapital.com/careers
+  ats: unknown
+  ats_token: null
+- name: Azilen Technologies
+  slug: azilen-technologies
+  careers_url: https://www.azilen.com/career/
+  ats: zoho
+  ats_token: null
+- name: BCG
+  slug: bcg
+  careers_url: https://careers.bcg.com/global/en/
+  ats: eightfold
+  ats_token: null
+- name: Cashfree Payments
+  slug: cashfree
+  careers_url: https://www.cashfree.com/careers/
+  ats: unknown
+  ats_token: null
+- name: Crest Data
+  slug: crest-data
+  careers_url: https://www.crestdata.ai/careers
+  ats: own_site
+  ats_token: null
+- name: Evalueserve
+  slug: evalueserve
+  careers_url: https://www.evalueserve.com/careers/
+  ats: unknown
+  ats_token: null
+- name: EXL Service
+  slug: exl-service
+  careers_url: https://www.exlservice.com/careers
+  ats: oracle
+  ats_token: null
+- name: Haptik
+  slug: haptik
+  careers_url: https://www.haptik.ai/careers
+  ats: freshteam
+  ats_token: null
+- name: PromptQL (Hasura)
+  slug: hasura
+  careers_url: https://promptql.io/careers
+  ats: unknown
+  ats_token: null
+- name: Hugging Face
+  slug: hugging-face
+  careers_url: https://apply.workable.com/huggingface/
+  ats: workable
+  ats_token: null
+- name: Innovaccer
+  slug: innovaccer
+  careers_url: https://innovaccer.com/careers
+  ats: unknown
+  ats_token: null
+- name: JPMorgan Chase
+  slug: jpmorgan-chase
+  careers_url: https://www.jpmorganchase.com/careers
+  ats: oracle
+  ats_token: null
+- name: Kotak Mahindra Bank
+  slug: kotak-mahindra-bank
+  careers_url: https://www.kotak.bank.in/en/about-us/careers.html
+  ats: oracle
+  ats_token: null
+- name: KPMG India
+  slug: kpmg-india
+  careers_url: https://kpmg.com/in/en/careers.html
+  ats: oracle
+  ats_token: null
+- name: L and T Technology Services
+  slug: l-and-t-technology-services
+  careers_url: https://www.ltts.com/careers
+  ats: own_site
+  ats_token: null
+- name: MoEngage
+  slug: moengage
+  careers_url: https://www.moengage.com/careers/
+  ats: unknown
+  ats_token: null
+- name: Mphasis
+  slug: mphasis
+  careers_url: https://www.mphasis.com/home/careers.html
+  ats: unknown
+  ats_token: null
+- name: Navi
+  slug: navi
+  careers_url: https://navi.com/careers
+  ats: unknown
+  ats_token: null
+- name: Neysa
+  slug: neysa
+  careers_url: https://neysa.ai/careers/
+  ats: unknown
+  ats_token: null
+- name: Rippling
+  slug: rippling
+  careers_url: https://www.rippling.com/careers
+  ats: unknown
+  ats_token: null
+- name: Sigmoid
+  slug: sigmoid
+  careers_url: https://www.sigmoid.com/careers/
+  ats: unknown
+  ats_token: null
+- name: Slice
+  slug: slice
+  careers_url: https://slice.bank.in/careers
+  ats: unknown
+  ats_token: null
+- name: Thoughtworks
+  slug: thoughtworks
+  careers_url: https://www.thoughtworks.com/careers
+  ats: unknown
+  ats_token: null
+- name: Tiger Analytics
+  slug: tiger-analytics
+  careers_url: https://www.tigeranalytics.com/careers/
+  ats: workable
+  ats_token: null
+- name: Verisk
+  slug: verisk
+  careers_url: https://www.verisk.com/careers/
+  ats: oracle
+  ats_token: null

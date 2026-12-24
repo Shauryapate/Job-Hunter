@@ -24,10 +24,16 @@ Failure modes and what this module does about them:
   of the current source a miss goes to each open source that a run read for this company
   (job_sources.meta read_for) under a key that is no longer current, unless its job was seen in
   this read; it closes after the usual close_after_misses reads (ADR-013 point 3). An empty
-  complete read of a hiring-system feed counts (a wrong token is board_not_found, not an empty
-  feed); an empty careers-page read never does. A failed or incomplete read counts nothing, and
-  a pasted link of any kind is never counted. companies.count_old_source_misses runs after
-  store.count_misses of the same read, so "seen in this read" is known.
+  complete read of a hiring-system feed counts only when its rule in sources.yaml feeds says
+  empty_is_proof (a wrong token is board_not_found, not an empty feed); an empty careers-page
+  read never does. A failed or incomplete read counts nothing, and a pasted link of any kind is
+  never counted. companies.count_old_source_misses runs after store.count_misses of the same
+  read, so "seen in this read" is known.
+- A feed is not trusted yet (sources.yaml feeds): with may_close false its reads count no miss
+  at all, so they close nothing. With empty_is_proof false an empty read counts no old source,
+  is not complete for closing while 3 or more jobs are open under its key (the careers-page
+  limit), and with no open job under its key the company gets no_jobs_found (needs a check), so
+  a wrong token that answers empty is never taken as a verified board and is never saved.
 - A company that needs a person to look (its jobs are on Workday, the page needs JavaScript, the
   board is too big, ...) is not a failure: its line is needs_check with the reason, the system
   found and its link, and it never makes the run partial. Only a real failure does.
@@ -44,11 +50,23 @@ from datetime import datetime, timedelta
 from typing import Any, Final, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from jobhunter.db.models import Company, PipelineRun
+from jobhunter.db.models import Company, JobSource, PipelineRun
+from jobhunter.pipeline.codes import (
+    ABANDONED,
+    INTERNAL,
+    NO_JOBS_FOUND,
+    NO_SOURCE,
+    RUN_PAGE_CAP,
+    RUN_TIME_LIMIT,
+    STOPPED,
+    WORKER_BUSY,
+    LineKind,
+    RunErrorKind,
+)
 from jobhunter.pipeline.companies import (
     ACTIVE,
     REMOVED,
@@ -63,6 +81,7 @@ from jobhunter.pipeline.companies import (
 from jobhunter.pipeline.config import (
     CompaniesFile,
     CompanySeed,
+    FeedRule,
     LocationsConfig,
     PipelineConfig,
     PipelineConfigError,
@@ -76,10 +95,16 @@ from jobhunter.pipeline.config import (
 from jobhunter.pipeline.dedupe import find_match
 from jobhunter.pipeline.intake import intake_decision, role_family
 from jobhunter.pipeline.normalise import normalise_job
-from jobhunter.pipeline.store import complete_for_closing, count_misses, upsert_job
+from jobhunter.pipeline.store import (
+    CAREERS_PAGE_EMPTY_LIMIT,
+    complete_for_closing,
+    count_misses,
+    upsert_job,
+)
 from jobhunter.sources.base import (
     ATS_KINDS,
     MANUAL_CHECK_KINDS,
+    AtsKind,
     Clock,
     CompanySpec,
     DetectedBoard,
@@ -98,6 +123,7 @@ logger = logging.getLogger(__name__)
 
 Trigger = Literal["schedule", "manual", "cli"]
 RunStatus = Literal["running", "ok", "partial", "failed", "abandoned"]
+LockStatus = Literal["ok", "partial", "failed"]  # how a run row taken only as the lock ends
 LineStatus = Literal["ok", "needs_check", "failed", "skipped"]
 ConfigName = Literal["sources", "roles", "locations", "companies", "today"]
 
@@ -222,7 +248,7 @@ def _abandon(run: PipelineRun) -> None:
     run.status = "abandoned"
     run.finished_at = run.heartbeat_at
     run.duration_ms = _ms(run.started_at, run.heartbeat_at)
-    run.errors = [*run.errors, {"slug": None, "kind": "abandoned"}]
+    run.errors = [*run.errors, {"slug": None, "kind": ABANDONED}]
 
 
 def abandon_stale_runs(session: Session, now: datetime, stale_minutes: int) -> int:
@@ -245,14 +271,21 @@ def start_run(
     only: Sequence[str] | None,
     now: datetime,
     *,
-    stale_minutes: int = DEFAULT_STALE_MINUTES,
+    stale_minutes: int | None = None,
 ) -> PipelineRun:
     """Insert a running row and commit it. Raises RunInProgress.
 
     A running row with a heartbeat newer than stale_minutes means a run is in progress. An
     older one is marked abandoned first. Two starts that race both pass the check, but the
     partial unique index lets only one insert win; the other gets RunInProgress.
+
+    stale_minutes is run.stale_minutes of the config the caller loaded; every caller in the app
+    passes it. Left out, it is read from config/sources.yaml here (RunConfigError when
+    that file is broken), never a number in code, so a caller cannot get another age by
+    forgetting it.
     """
+    if stale_minutes is None:
+        stale_minutes = load_sources().run.stale_minutes
     cutoff = now - timedelta(minutes=stale_minutes)
     running = session.scalars(
         select(PipelineRun).where(PipelineRun.user_id == user_id, PipelineRun.status == RUNNING)
@@ -296,6 +329,52 @@ def last_run_started(session: Session, user_id: int) -> datetime | None:
     return found
 
 
+def refresh_lock_run(session: Session, run: PipelineRun, now: datetime) -> None:
+    """Write a new heartbeat on a lock row, so a long holder (find-feeds with several companies)
+    keeps the lock while it works. Commits the session.
+
+    One UPDATE ... WHERE status = 'running', as in finish_lock_run: a row that is abandoned or
+    finished meanwhile is left alone, so a lost lock is never taken back.
+    """
+    session.execute(
+        update(PipelineRun)
+        .where(PipelineRun.id == run.id, PipelineRun.status == RUNNING)
+        .values(heartbeat_at=now),
+        execution_options={"synchronize_session": False},
+    )
+    session.commit()
+    session.refresh(run)
+
+
+def finish_lock_run(
+    session: Session, run: PipelineRun, now: datetime, status: LockStatus = "ok"
+) -> None:
+    """Finish a run row that start_run took only as the run lock (the feed check, its confirm,
+    the CLI). Commits the session, so a caller first commits or rolls back its own work.
+
+    A row that is not running any more (abandoned or finished meanwhile, by any process) is
+    left alone, so "ok" never replaces "abandoned" and a newer run's lock is never released by
+    mistake. The database decides, not the session's copy: the app's sessions keep loaded rows
+    after a commit (expire_on_commit=False), so the copy can still say running. The check and
+    the write are one UPDATE ... WHERE status = 'running' (atomic in SQLite and PostgreSQL, no
+    gap between a read and the write). Afterwards `run` is read again, so it shows the row as
+    stored.
+    """
+    session.execute(
+        update(PipelineRun)
+        .where(PipelineRun.id == run.id, PipelineRun.status == RUNNING)
+        .values(
+            status=status,
+            heartbeat_at=now,
+            finished_at=now,
+            duration_ms=_ms(run.started_at, now),  # started_at never changes after the insert
+        ),
+        execution_options={"synchronize_session": False},
+    )
+    session.commit()
+    session.refresh(run)
+
+
 # ---------------------------------------------------------------- counting
 
 
@@ -323,7 +402,7 @@ class _Line:
     kind: str | None
     status: LineStatus
     counts: Counter[str] = field(default_factory=Counter)
-    error_kind: str | None = None
+    error_kind: LineKind | None = None
     detected: str | None = None  # the hiring system found (workday, greenhouse, ...)
     link: str | None = None  # where it was found
 
@@ -374,9 +453,9 @@ class _Tally:
             _bump(self.by_source.setdefault(line.kind, empty_counts()), line)
         self.companies.append(line.as_json())
         if line.status == "failed":
-            self.errors.append({"slug": line.slug, "kind": line.error_kind or "internal"})
+            self.errors.append({"slug": line.slug, "kind": line.error_kind or INTERNAL})
 
-    def add_error(self, kind: str) -> None:
+    def add_error(self, kind: RunErrorKind) -> None:
         """A run-level error (no company), recorded once."""
         entry: dict[str, str | None] = {"slug": None, "kind": kind}
         if entry not in self.errors:
@@ -481,7 +560,7 @@ def _fetch(source: Source, spec: CompanySpec, client: HttpGetter) -> SourceResul
         return source.fetch(spec, client)
     except Exception as exc:  # a source must never raise; if one does, it is a bug
         logger.warning("source %s raised %s", source.kind, type(exc).__name__)
-        return SourceResult(error_kind="internal")
+        return SourceResult(error_kind=INTERNAL)
 
 
 def _delegated_kind(kind: SourceKind, result: SourceResult) -> SourceKind:
@@ -546,7 +625,7 @@ def _store(
         )
         counts[upsert_job(session, user_id, job, norm, match, company.id, cfg.sources, now)] += 1
     key = _closing_key(kind, spec, result)
-    if key is not None and complete_for_closing(session, user_id, key[0], key[1], result):
+    if key is not None and _may_count_misses(session, ctx, key, result):
         seen = set(result.seen_external_ids)
         seen.update(job.external_id for job in result.jobs if job.source_key == key[1])
         counts["closed"] += count_misses(
@@ -554,6 +633,69 @@ def _store(
         )
         counts["closed"] += _count_old_sources(session, ctx, company.id, key, result, now)
     return counts
+
+
+def _feed_rule(ctx: _Context, kind: SourceKind) -> FeedRule | None:
+    """The sources.yaml feeds rule of a hiring-system kind; None for any other kind."""
+    feeds: dict[AtsKind, FeedRule] = ctx.cfg.sources.feeds
+    return next((feeds[ats] for ats in ATS_KINDS if ats == kind), None)
+
+
+def _empty_is_proof(ctx: _Context, kind: SourceKind) -> bool:
+    """An empty, well-formed read of this kind is a real answer (never for a careers page)."""
+    rule = _feed_rule(ctx, kind)
+    return rule is not None and rule.empty_is_proof
+
+
+def _open_under(session: Session, user_id: int, key: tuple[SourceKind, str]) -> int:
+    """The open sources stored under this (kind, source key)."""
+    found = session.scalar(
+        select(func.count(JobSource.id)).where(
+            JobSource.user_id == user_id,
+            JobSource.source_kind == key[0],
+            JobSource.source_key == key[1],
+            JobSource.closed_at.is_(None),
+        )
+    )
+    return int(found or 0)
+
+
+def _may_count_misses(
+    session: Session, ctx: _Context, key: tuple[SourceKind, str], result: SourceResult
+) -> bool:
+    """True when this read may count misses (its own key's and old sources').
+
+    Never for a feed whose rule says may_close false. Else store.complete_for_closing decides,
+    and an empty read of a feed whose empty answer is no proof is, like an empty careers page,
+    not complete for closing while CAREERS_PAGE_EMPTY_LIMIT or more jobs are open under its key.
+    """
+    rule = _feed_rule(ctx, key[0])
+    if rule is not None and not rule.may_close:
+        return False
+    user_id = ctx.header.user_id
+    if not complete_for_closing(session, user_id, key[0], key[1], result):
+        return False
+    if rule is None or rule.empty_is_proof or result.jobs:
+        return True
+    return _open_under(session, user_id, key) < CAREERS_PAGE_EMPTY_LIMIT
+
+
+def _unproven_empty(
+    session: Session, ctx: _Context, kind: SourceKind, spec: CompanySpec, result: SourceResult
+) -> SourceResult:
+    """result, or a copy with no_jobs_found when it is an empty read without an error of a feed
+    whose empty answer is no proof and no job is open under its key: a wrong token may answer
+    exactly like that, so the company needs a check and the board is not saved (record_check
+    saves a board only for a read without an error)."""
+    if result.jobs or result.error_kind is not None:
+        return result
+    key = _closing_key(kind, spec, result)
+    rule = _feed_rule(ctx, key[0]) if key is not None else None
+    if key is None or rule is None or rule.empty_is_proof:
+        return result
+    if _open_under(session, ctx.header.user_id, key):
+        return result
+    return result.model_copy(update={"error_kind": NO_JOBS_FOUND})
 
 
 def _count_old_sources(
@@ -569,12 +711,13 @@ def _count_old_sources(
     current, unless its job was seen in this read; never a pasted link. Returns the number of
     jobs closed.
 
-    An empty read counts only when key is a hiring-system feed (an empty board is a real
-    answer; a wrong token is board_not_found and never gets here). An empty careers page is
-    never proof that the old jobs are gone. The keys of the jobs just read are always current,
-    so a key spelt differently from key can never close the company's live jobs.
+    An empty read counts only when key is a hiring-system feed whose rule says empty_is_proof
+    (an empty board is a real answer there; a wrong token is board_not_found and never gets
+    here). An empty careers page, or an empty read of a feed not trusted that far, is never
+    proof that the old jobs are gone. The keys of the jobs just read are always current, so a
+    key spelt differently from key can never close the company's live jobs.
     """
-    if not result.jobs and key[0] not in ATS_KINDS:
+    if not result.jobs and not _empty_is_proof(ctx, key[0]):
         return 0
     current = {key, *((job.source_kind, job.source_key) for job in result.jobs)}
     return count_old_source_misses(
@@ -587,9 +730,9 @@ def _process(target: _Target, ctx: _Context) -> _Line:
     spec = target.spec
     kind = source_kind_for(spec)
     if kind is None:
-        return _Line(spec.slug, None, "skipped", error_kind="no_source")
+        return _Line(spec.slug, None, "skipped", error_kind=NO_SOURCE)
     if kind == "careers_page" and ctx.pages_used >= ctx.cfg.sources.careers_page.max_pages_per_run:
-        return _Line(spec.slug, kind, "skipped", error_kind="run_page_cap")
+        return _Line(spec.slug, kind, "skipped", error_kind=RUN_PAGE_CAP)
     result = _fetch(ctx.sources[kind], spec, ctx.client)
     if kind == "careers_page":
         ctx.pages_used += result.pages_fetched
@@ -601,6 +744,7 @@ def _process(target: _Target, ctx: _Context) -> _Line:
     now = ctx.clock.now()
     with ctx.session_factory() as session:
         company = _company_row(session, ctx.header.user_id, target)
+        result = _unproven_empty(session, ctx, kind, spec, result)
         counts.update(_store(session, ctx, company, kind, spec, result, now))
         if ctx.header.dry_run:
             session.rollback()
@@ -626,9 +770,7 @@ def _safe_process(target: _Target, ctx: _Context) -> _Line:
         logger.warning(
             "run %d company %s: failed with %s", ctx.run_id, target.spec.slug, type(exc).__name__
         )
-        return _Line(
-            target.spec.slug, source_kind_for(target.spec), "failed", error_kind="internal"
-        )
+        return _Line(target.spec.slug, source_kind_for(target.spec), "failed", error_kind=INTERNAL)
 
 
 def _log_line(run_id: int, line: _Line) -> None:
@@ -719,17 +861,17 @@ def _loop(ctx: _Context, tally: _Tally, should_stop: Callable[[], bool] | None) 
     deadline = ctx.clock.monotonic() + ctx.cfg.sources.run.max_minutes * 60
     for index, target in enumerate(targets):
         if should_stop is not None and should_stop():
-            tally.add_error("stopped")
+            tally.add_error(STOPPED)
             return
         if ctx.clock.monotonic() >= deadline:
-            tally.add_error("run_time_limit")
+            tally.add_error(RUN_TIME_LIMIT)
             for rest in targets[index:]:
                 kind = source_kind_for(rest.spec)
-                tally.add(_Line(rest.spec.slug, kind, "skipped", error_kind="run_time_limit"))
+                tally.add(_Line(rest.spec.slug, kind, "skipped", error_kind=RUN_TIME_LIMIT))
             return
         line = _safe_process(target, ctx)
-        if line.error_kind == "run_page_cap":
-            tally.add_error("run_page_cap")
+        if line.error_kind == RUN_PAGE_CAP:
+            tally.add_error(RUN_PAGE_CAP)
         tally.add(line)
         _log_line(ctx.run_id, line)
         _save_progress(ctx, tally)
@@ -764,7 +906,7 @@ def execute_run(
     except Exception as exc:
         logger.error("run %d: failed outside the company loop (%s)", run_id, type(exc).__name__)
         tally.fatal = True
-        tally.add_error("internal")
+        tally.add_error(INTERNAL)
     return _finish(run_id, session_factory, clock, tally, dry_run)
 
 
@@ -791,7 +933,7 @@ def execute_with_client(
     except Exception as exc:
         logger.error("run %d: no HTTP client (%s)", run_id, type(exc).__name__)
         tally = _Tally(fatal=True)
-        tally.add_error("internal")
+        tally.add_error(INTERNAL)
         return _finish(run_id, session_factory, clock, tally, False)
     try:
         return execute_run(run_id, session_factory, cfg, client, clock, should_stop=should_stop)
@@ -916,7 +1058,7 @@ def launch_run(
         run.status = "failed"
         run.finished_at = now
         run.duration_ms = 0
-        run.errors = [{"slug": None, "kind": "worker_busy"}]
+        run.errors = [{"slug": None, "kind": WORKER_BUSY}]
         session.commit()
         raise RunInProgress
     return run

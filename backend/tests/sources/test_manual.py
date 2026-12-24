@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +19,11 @@ from jobhunter.sources.base import (
     HttpGetter,
     NotReadSystemError,
     RawJob,
-    Source,
     SourceKind,
     SourceResult,
 )
 from jobhunter.sources.manual import ManualAddError, raw_job_from_text, raw_job_from_url
+from jobhunter.sources.registry import build_sources, feed_adapters
 from tests.sources.test_base import BAD_LINKS, BRACKET_LINKS
 
 PAGES = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "pages"
@@ -34,7 +35,9 @@ class FakeGetter:
         self.responses = responses or {}
         self.calls: list[str] = []
 
-    def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
+    def get(
+        self, url: str, *, accept: str = "*/*", stay: Callable[[str], bool] | None = None
+    ) -> FetchResult:
         self.calls.append(url)
         item = self.responses[url]
         if isinstance(item, Exception):
@@ -71,6 +74,9 @@ def ats_job(kind: SourceKind) -> RawJob:
         source_kind=kind, source_key="acme", external_id="9", title="Data Analyst",
         company_name="Acme", url="https://x.test/9",
     )  # fmt: skip
+
+
+GLOBAL = {"region": "global"}
 
 
 @pytest.fixture
@@ -141,12 +147,26 @@ def test_a_denied_link_with_a_control_character_is_still_denied(cfg: SourcesConf
 @pytest.mark.parametrize(
     ("url", "kind", "token", "job_id", "extra"),
     [
-        ("https://boards.greenhouse.io/acme/jobs/4001", "greenhouse", "acme", "4001", {}),
-        ("https://jobs.lever.co/acme/abc-1", "lever", "acme", "abc-1", {"region": "global"}),
+        # Contract change (T5): every adapter's fetch_one gets the region (design 2.2 E).
+        ("https://boards.greenhouse.io/acme/jobs/4001", "greenhouse", "acme", "4001", GLOBAL),
+        ("https://jobs.lever.co/acme/abc-1", "lever", "acme", "abc-1", GLOBAL),
         ("https://jobs.eu.lever.co/acme/abc-1", "lever", "acme", "abc-1", {"region": "eu"}),
-        ("https://jobs.ashbyhq.com/acme/uuid-1", "ashby", "acme", "uuid-1", {}),
+        ("https://jobs.ashbyhq.com/acme/uuid-1", "ashby", "acme", "uuid-1", GLOBAL),
+        ("https://kestrel.pinpointhq.com/postings/4417", "pinpoint", "kestrel", "4417", GLOBAL),
+        (
+            "https://kestrel.pinpointhq.com/en/postings/4417",
+            "pinpoint", "kestrel", "4417", GLOBAL,
+        ),
+        (
+            "https://kestrel.teamtailor.com/jobs/5123-data-analyst",
+            "teamtailor", "kestrel.teamtailor.com", "5123", GLOBAL,
+        ),
+        (
+            "https://apply.workable.com/kestrel/j/AB12CD34EF/",
+            "workable", "kestrel", "AB12CD34EF", GLOBAL,
+        ),
     ],
-)
+)  # fmt: skip
 def test_ats_links_go_through_fetch_one(
     cfg: SourcesConfig, url: str, kind: AtsKind, token: str, job_id: str, extra: dict[str, str]
 ) -> None:
@@ -157,6 +177,36 @@ def test_ats_links_go_through_fetch_one(
     assert got == expected
     assert adapter.asked == [(token, job_id, extra)]
     assert getter.calls == []  # the adapter read the feed, this module read nothing
+
+
+REAL_JOB_LINKS = {
+    "greenhouse": "https://job-boards.greenhouse.io/kestrel/jobs/4001",
+    "lever": "https://jobs.lever.co/kestrel/abc-1",
+    "ashby": "https://jobs.ashbyhq.com/kestrel/uuid-1",
+    "pinpoint": "https://kestrel.pinpointhq.com/postings/4417",
+    "teamtailor": "https://kestrel.teamtailor.com/jobs/5123-data-analyst",
+    "workable": "https://apply.workable.com/kestrel/j/AB12CD34EF/",
+}
+
+
+@pytest.mark.parametrize(("kind", "url"), REAL_JOB_LINKS.items())
+def test_a_pasted_link_of_each_system_goes_through_the_real_registry_adapter(
+    cfg: SourcesConfig, monkeypatch: pytest.MonkeyPatch, kind: AtsKind, url: str
+) -> None:
+    """AC 16: the adapters of build_sources (as POST /api/jobs/manual takes them) read the link
+    with their own fetch_one; no other adapter is asked and this module requests nothing."""
+    adapters = feed_adapters(build_sources(cfg, lambda title: True))
+    asked: list[str] = []
+    for name, adapter in adapters.items():
+
+        def record(*args: Any, name: str = name, **kw: Any) -> RawJob:
+            asked.append(name)
+            return ats_job(name)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(adapter, "fetch_one", record)
+    getter = FakeGetter()
+    assert raw_job_from_url(url, getter, cfg, adapters).source_kind == kind
+    assert asked == [kind] and getter.calls == []
 
 
 def test_ats_job_not_found(cfg: SourcesConfig) -> None:
@@ -173,19 +223,6 @@ def test_ats_fetch_error_keeps_its_kind(cfg: SourcesConfig) -> None:
             "https://boards.greenhouse.io/acme/jobs/1", FakeGetter(), cfg, {"greenhouse": adapter}
         )
     assert caught.value.kind == "timeout"
-
-
-def test_adapter_without_fetch_one(cfg: SourcesConfig) -> None:
-    class Bare:
-        kind: SourceKind = "ashby"
-
-        def fetch(self, spec: CompanySpec, client: HttpGetter) -> SourceResult:
-            return SourceResult()
-
-    bare: Source = Bare()
-    with pytest.raises(ManualAddError) as caught:
-        raw_job_from_url("https://jobs.ashbyhq.com/acme/u1", FakeGetter(), cfg, {"ashby": bare})
-    assert caught.value.kind == "schema"
 
 
 def test_ats_link_without_an_adapter_is_read_as_a_page(cfg: SourcesConfig) -> None:
@@ -412,4 +449,77 @@ def test_a_json_ld_url_that_cannot_be_read_on_a_page_without_title_is_no_jobs_fo
     body = f'<script type="application/ld+json">{posting}</script><main>x</main>'
     with pytest.raises(ManualAddError) as caught:
         raw_job_from_url(JOB_URL, FakeGetter({JOB_URL: page(body)}), cfg, {})
+    assert caught.value.kind == "no_jobs_found"
+
+
+# ------------------------------------------------- a source that misbehaves
+
+NESTED_FEED = b'{"data": ' + b"[" * 100_000 + b"]" * 100_000 + b', "jobs": []}'
+
+
+class EchoGetter:
+    """Answers every URL with one JSON body, as that URL (so the final-URL checks pass)."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+        self.calls: list[str] = []
+
+    def get(
+        self, url: str, *, accept: str = "*/*", stay: Callable[[str], bool] | None = None
+    ) -> FetchResult:
+        self.calls.append(url)
+        return FetchResult(url=url, status=200, content_type="application/json", body=self.body)
+
+
+@pytest.mark.parametrize("kind", ["greenhouse", "lever", "ashby", "pinpoint", "workable"])
+def test_a_nested_feed_body_behind_a_pasted_link_is_a_plain_refusal(
+    cfg: SourcesConfig, kind: AtsKind
+) -> None:
+    """The real adapter reads a body nested too deep: ManualAddError with the kind of an
+    unreadable body, never RecursionError."""
+    adapters = feed_adapters(build_sources(cfg, lambda title: True))
+    getter = EchoGetter(NESTED_FEED)
+    with pytest.raises(ManualAddError) as caught:
+        raw_job_from_url(REAL_JOB_LINKS[kind], getter, cfg, adapters)
+    assert caught.value.kind in ("bad_json", "schema")
+    assert len(getter.calls) == 1
+
+
+@pytest.mark.parametrize("error", [RuntimeError("boom"), RecursionError(), KeyError("x")])
+def test_an_adapter_that_raises_anything_else_is_an_internal_refusal_logged_by_type_only(
+    cfg: SourcesConfig, caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    """The safety net: fetch_one promises FetchError only; if it breaks that promise the owner
+    gets the plain refusal (kind internal), and the log holds the type, no link, no text."""
+    link = "https://apply.workable.com/kestrel/j/AB12CD34EF/"
+    adapter = FakeAdapter("workable", error)
+    caplog.set_level("WARNING")
+    with pytest.raises(ManualAddError) as caught:
+        raw_job_from_url(link, FakeGetter(), cfg, {"workable": adapter})
+    assert caught.value.kind == "internal" and caught.value.system is None
+    assert adapter.asked  # the adapter was really asked
+    [record] = [r for r in caplog.records if r.name == "jobhunter.sources.manual"]
+    assert record.getMessage() == f"manual add: read failed: {type(error).__name__}"
+    assert "kestrel" not in caplog.text and "AB12CD34EF" not in caplog.text
+    assert "boom" not in caplog.text
+
+
+def test_a_page_read_that_raises_anything_else_is_an_internal_refusal(cfg: SourcesConfig) -> None:
+    getter = FakeGetter({JOB_URL: RuntimeError("client bug")})
+    with pytest.raises(ManualAddError) as caught:
+        raw_job_from_url(JOB_URL, getter, cfg, {})
+    assert caught.value.kind == "internal"
+
+
+def test_the_safety_net_keeps_the_refusals_of_the_read_itself(cfg: SourcesConfig) -> None:
+    """A ManualAddError raised inside the read (no job at the link) is not turned into
+    internal by the safety net."""
+    adapter = FakeAdapter("workable", None)
+    with pytest.raises(ManualAddError) as caught:
+        raw_job_from_url(
+            "https://apply.workable.com/kestrel/j/AB12CD34EF/",
+            FakeGetter(),
+            cfg,
+            {"workable": adapter},
+        )
     assert caught.value.kind == "no_jobs_found"

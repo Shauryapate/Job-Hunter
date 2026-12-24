@@ -2,15 +2,17 @@
 
 A link to a denied portal is refused before any request (hard rule 3), and so is a link on a
 system we do not read (Workday, SmartRecruiters, Keka, Darwinbox; ADR-012 point 8): the owner
-pastes the text instead. A link to Greenhouse, Lever or Ashby is read through that adapter. Any
-other page is read through JSON-LD, else its title and visible text.
+pastes the text instead. A link to one job on a supported board (sources/adapters.py) is read
+through that adapter's fetch_one. Any other page is read through JSON-LD, else its title and
+visible text.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Mapping
-from typing import Any, Final
+import logging
+from collections.abc import Mapping
+from typing import Final
 
 from bs4 import BeautifulSoup
 
@@ -18,11 +20,12 @@ from jobhunter.pipeline.config import SourcesConfig
 from jobhunter.sources.base import (
     AtsKind,
     ErrorKind,
+    FeedAdapter,
     FetchError,
     HttpGetter,
     NotReadSystemError,
     RawJob,
-    Source,
+    Region,
     is_http_url,
 )
 from jobhunter.sources.denylist import is_denied
@@ -30,6 +33,8 @@ from jobhunter.sources.detect import board_from_job_url, not_read_system
 from jobhunter.sources.domains import canonical_url, registrable_domain, url_host
 from jobhunter.sources.html_text import main_text
 from jobhunter.sources.jsonld import job_postings, posting_to_raw
+
+logger = logging.getLogger(__name__)
 
 MIN_TEXT_CHARS: Final = 200
 _MAX_URL_CHARS: Final = 1000
@@ -77,7 +82,7 @@ def raw_job_from_url(
     url: str,
     client: HttpGetter,
     cfg: SourcesConfig,
-    adapters: Mapping[AtsKind, Source],
+    adapters: Mapping[AtsKind, FeedAdapter],
 ) -> RawJob:
     """Read the job at a pasted link. Raises ManualAddError(kind)."""
     link = url.strip()
@@ -90,23 +95,24 @@ def raw_job_from_url(
                 raise ManualAddError("no_jobs_found")
             return raw
         return _from_page(link, host, client, cfg)
+    except ManualAddError:
+        raise
     except NotReadSystemError as exc:  # a redirect hop onto such a system: never requested
         raise ManualAddError(exc.kind, exc.system) from None
     except FetchError as exc:
         raise ManualAddError(exc.kind) from None
+    except Exception as exc:  # a source that misbehaved: a plain refusal, never a crash
+        logger.warning("manual add: read failed: %s", type(exc).__name__)
+        raise ManualAddError("internal") from None
 
 
 def _from_adapter(
-    known: tuple[AtsKind, str, str, str],
-    adapters: Mapping[AtsKind, Source],
+    known: tuple[AtsKind, str, str, Region],
+    adapters: Mapping[AtsKind, FeedAdapter],
     client: HttpGetter,
 ) -> RawJob | None:
     kind, token, job_id, region = known
-    fetch_one: Callable[..., RawJob | None] | None = getattr(adapters[kind], "fetch_one", None)
-    if fetch_one is None:
-        raise ManualAddError("schema")
-    extra: dict[str, Any] = {"region": region} if kind == "lever" else {}
-    return fetch_one(token, job_id, client, **extra)
+    return adapters[kind].fetch_one(token, job_id, client, region=region)
 
 
 def _from_page(link: str, host: str, client: HttpGetter, cfg: SourcesConfig) -> RawJob:

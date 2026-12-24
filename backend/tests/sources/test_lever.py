@@ -11,7 +11,9 @@ import pytest
 
 from jobhunter.pipeline.config import SourcesConfig, load_sources_config
 from jobhunter.sources.base import CompanySpec, FetchError, FetchResult, SourceResult
-from jobhunter.sources.lever import LeverSource
+from jobhunter.sources.detect import board_from_job_url, detect_board
+from jobhunter.sources.lever import INFO, LeverSource
+from jobhunter.sources.urls import split_url
 from tests.sources.test_ashby import BAD_LINKS, JUNK, set_path
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "sources" / "ats"
@@ -287,3 +289,147 @@ def test_any_value_in_any_field_never_fails_the_board(path: tuple[str | int, ...
         assert result.jobs[0].external_id == "g1", value
         assert len(result.jobs) + result.skipped_invalid == 2, value
         assert "b2" in result.seen_external_ids or path == ("id",), value
+
+
+# ------------------------------------------------- probe and host rules (design 2.2 C, 4.2)
+
+
+def test_probe_found_reads_one_page_only() -> None:
+    getter = FakeGetter({page_url(GLOBAL, 0, 2): ok(fixture("lever_page1.json"))})
+    probe = LeverSource(small()).probe("ZenithLabs", getter)
+    assert probe.status == "found" and probe.system == "lever" and probe.token == "ZenithLabs"
+    assert probe.job_count == 2 and probe.more  # a full page: there may be more
+    assert probe.region == "global" and probe.board_name is None and probe.error_kind is None
+    assert probe.sample_titles == ["Data Scientist", "Broken posting without a link"]
+    assert probe.board_url == "https://jobs.lever.co/ZenithLabs"
+    assert getter.calls == [page_url(GLOBAL, 0, 2)]
+
+
+def test_probe_of_a_short_page_is_not_more() -> None:
+    getter = FakeGetter({page_url(GLOBAL, 0, 2): ok(fixture("lever_page2.json"))})
+    probe = LeverSource(small()).probe("ZenithLabs", getter)
+    assert probe.status == "found" and not probe.more and probe.job_count == 1
+
+
+def test_probe_keeps_at_most_the_configured_sample_titles() -> None:
+    cfg = small()
+    few = cfg.model_copy(update={"finder": cfg.finder.model_copy(update={"sample_titles": 1})})
+    getter = FakeGetter({page_url(GLOBAL, 0, 2): ok(fixture("lever_page1.json"))})
+    assert LeverSource(few).probe("ZenithLabs", getter).sample_titles == ["Data Scientist"]
+
+
+def test_probe_in_the_eu_region_asks_the_eu_host() -> None:
+    getter = FakeGetter({page_url(EU, 0, 2): ok([])})
+    probe = LeverSource(small()).probe("ZenithLabs", getter, region="eu")
+    assert probe.status == "empty" and probe.job_count == 0 and not probe.more
+    assert probe.region == "eu" and probe.board_url == "https://jobs.eu.lever.co/ZenithLabs"
+    assert getter.calls == [page_url(EU, 0, 2)]
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "kind"),
+    [
+        (FetchError("http_404", 404), "not_found", "board_not_found"),
+        (FetchError("timeout"), "unsure", "timeout"),
+        (FetchError("rate_limited", 429), "unsure", "rate_limited"),
+        (ok({"ok": False}), "unsure", "schema"),
+        (ok(b"<html>"), "unsure", "bad_json"),
+    ],
+)
+def test_probe_errors(answer: FetchResult | Exception, status: str, kind: str) -> None:
+    probe = LeverSource(small()).probe("ZenithLabs", FakeGetter({page_url(GLOBAL, 0, 2): answer}))
+    assert probe.status == status and probe.error_kind == kind and probe.job_count is None
+
+
+@pytest.mark.parametrize(("token", "kind"), [("", "board_not_found"), ("a b", "bad_url")])
+def test_probe_with_a_bad_site_is_unsure_and_asks_nothing(token: str, kind: str) -> None:
+    getter = FakeGetter({})
+    probe = LeverSource(small()).probe(token, getter)
+    assert probe.status == "unsure" and probe.error_kind == kind and getter.calls == []
+
+
+def test_probe_never_raises(caplog: pytest.LogCaptureFixture) -> None:
+    class Broken:
+        def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
+            raise RuntimeError("secret page text")
+
+    probe = LeverSource(small()).probe("ZenithLabs", Broken())
+    assert probe.status == "unsure" and probe.error_kind == "internal"
+    assert "secret" not in caplog.text and "http" not in caplog.text
+
+
+def test_info_names_the_adapter() -> None:
+    cfg = small()
+    assert INFO.kind == "lever" and INFO.label == "Lever"
+    source = INFO.make(cfg, lambda title: False)
+    assert isinstance(source, LeverSource) and source.kind == "lever"
+    assert INFO.board_page_url("acme", "global") == "https://jobs.lever.co/acme"
+    assert INFO.board_page_url("acme", "eu") == "https://jobs.eu.lever.co/acme"
+    assert INFO.candidates("zenith-labs") == ["zenith-labs", "zenithlabs"]
+    assert INFO.candidates("zenith") == ["zenith"]
+
+
+def test_info_make_reads_every_posting_whatever_the_title_filter() -> None:
+    source = INFO.make(small(), lambda title: False)
+    assert len(source.fetch(SPEC, FakeGetter(two_pages())).jobs) == len(
+        run(small(), two_pages()).jobs
+    )
+
+
+BOARD_LINKS: list[tuple[str, tuple[str, str] | None]] = [
+    ("https://jobs.lever.co/acme", ("acme", "global")),
+    ("https://jobs.lever.co/acme/1234-abcd/apply", ("acme", "global")),
+    ("https://jobs.eu.lever.co/acme", ("acme", "eu")),
+    ("https://JOBS.lever.co/Acme", ("Acme", "global")),
+    ("https://jobs.lever.co/", None),
+    ("https://jobs.lever.co/embed/x", None),
+    ("https://jobs.lever.co/a%20b", None),
+    ("https://api.lever.co/v0/postings/acme", None),
+    ("https://lever.co/acme", None),
+]
+
+
+@pytest.mark.parametrize(("url", "expected"), BOARD_LINKS)
+def test_board_from_url(url: str, expected: tuple[str, str] | None) -> None:
+    parts = split_url(url)
+    assert parts is not None
+    found = INFO.board_from_url(parts)
+    assert ((found.token, found.region) if found else None) == expected
+    assert found is None or found.system == "lever"
+    detected = detect_board(url, "")  # the same answer as the careers-page detector
+    assert (
+        (detected.token, detected.region) if detected and detected.system == "lever" else None
+    ) == expected
+
+
+JOB_LINKS: list[tuple[str, tuple[str, str, str] | None]] = [
+    ("https://jobs.lever.co/acme/a1b2c3d4-0001", ("acme", "a1b2c3d4-0001", "global")),
+    ("https://jobs.lever.co/acme/a1b2c3d4-0001/apply", ("acme", "a1b2c3d4-0001", "global")),
+    ("https://jobs.eu.lever.co/acme/a1b2c3d4-0001", ("acme", "a1b2c3d4-0001", "eu")),
+    ("https://jobs.lever.co/acme", None),
+    ("https://jobs.lever.co/acme/a_b", None),
+    ("https://jobs.lever.co/embed/a1b2", None),
+    ("https://api.lever.co/v0/postings/acme/a1b2", None),
+]
+
+
+@pytest.mark.parametrize(("url", "expected"), JOB_LINKS)
+def test_job_from_url(url: str, expected: tuple[str, str, str] | None) -> None:
+    parts = split_url(url)
+    assert parts is not None
+    assert INFO.job_from_url(parts) == expected
+    found = board_from_job_url(url)
+    assert (found[1:] if found else None) == expected
+
+
+@pytest.mark.parametrize(
+    ("host", "path", "feed"),
+    [
+        ("api.lever.co", "/v0/postings/acme", True),
+        ("api.eu.lever.co", "/v0/postings/acme", True),
+        ("jobs.lever.co", "/acme", False),
+        ("lever.example.test", "/v0/postings/acme", False),
+    ],
+)
+def test_is_feed_url(host: str, path: str, feed: bool) -> None:
+    assert INFO.is_feed_url(host, path) is feed

@@ -12,15 +12,23 @@ import json
 import re
 import time
 import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Literal, Protocol, get_args
+from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, get_args
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-SourceKind = Literal["greenhouse", "lever", "ashby", "careers_page", "manual"]
+if TYPE_CHECKING:  # pipeline/config.py imports this module at run time: no import back
+    from jobhunter.pipeline.config import SourcesConfig
+
+# The hiring-system kinds come first, in registry order (sources/adapters.py ADAPTERS).
+SourceKind = Literal[
+    "greenhouse", "lever", "ashby", "pinpoint", "teamtailor", "workable", "careers_page", "manual"
+]
 SOURCE_KINDS: Final[tuple[SourceKind, ...]] = get_args(SourceKind)
-AtsKind = Literal["greenhouse", "lever", "ashby"]
+AtsKind = Literal["greenhouse", "lever", "ashby", "pinpoint", "teamtailor", "workable"]
 ATS_KINDS: Final[tuple[AtsKind, ...]] = get_args(AtsKind)
 Workplace = Literal["remote", "hybrid", "onsite", "unknown"]
 Region = Literal["global", "eu"]
@@ -125,6 +133,18 @@ class NotReadSystemError(FetchError):
         self.url = url
 
 
+class OffFeedRedirect(FetchError):
+    """FetchError("board_not_found"): a feed request was redirected off its feed address.
+
+    The hop was NOT requested, and neither was its robots.txt (ADR-012 point 8 "A feed never
+    leaves its own address"). host is the refused hop's host only (public, short), for the owner.
+    """
+
+    def __init__(self, host: str) -> None:
+        super().__init__("board_not_found")
+        self.host = host
+
+
 class FetchResult(BaseModel):
     """One response from the polite HTTP client."""
 
@@ -146,18 +166,32 @@ class FetchResult(BaseModel):
             return self.body.decode("utf-8", errors="replace")
 
     def parse_json(self) -> Any:
-        """The body parsed as JSON. Raises FetchError("bad_json")."""
+        """The body parsed as JSON. Raises FetchError("bad_json") for any body it cannot parse.
+
+        That includes JSON nested too deep for the parser (RecursionError), like jsonld.py. A
+        number with too many digits is a ValueError. MemoryError is never caught: the client's
+        size limit keeps a body small, and running out of memory is not a property of the body.
+        """
         try:
             return json.loads(self.body)
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             raise FetchError("bad_json") from None
 
 
 class HttpGetter(Protocol):
     """What a source needs from the network. Only sources/http.py implements it for real."""
 
-    def get(self, url: str, *, accept: str = "*/*") -> FetchResult:
-        """GET one URL politely. Raises FetchError."""
+    def get(
+        self, url: str, *, accept: str = "*/*", stay: Callable[[str], bool] | None = None
+    ) -> FetchResult:
+        """GET one URL politely. Raises FetchError.
+
+        stay, when given, says whether a URL may be requested as part of this read. For every
+        hop (the first URL too) the denylist and the not-read systems are checked first; then
+        stay is asked once, before the DNS check, the robots.txt read and the request (a fresh
+        cached answer is also asked about the address it was saved from). A no raises
+        OffFeedRedirect. None keeps the plain behaviour (careers pages and the like).
+        """
         ...
 
 
@@ -202,8 +236,10 @@ class CompanySpec(_Frozen):
     slug: str
     name: str
     careers_url: str | None = None
-    ats: str | None = None  # greenhouse | lever | ashby | another system name | None
-    ats_token: str | None = None  # board token (greenhouse), site (lever), job board name (ashby)
+    ats: str | None = None  # a hiring-system kind we read (ATS_KINDS), another system name, None
+    # board token (greenhouse), site (lever), job board name (ashby), subdomain (pinpoint),
+    # careers host (teamtailor), account name (workable)
+    ats_token: str | None = None
     ats_region: Region = "global"  # lever only: "eu" uses api.eu.lever.co
 
 
@@ -300,8 +336,8 @@ class RawJob(_Frozen):
 class DetectedBoard(_Frozen):
     """A hiring system found on a careers page."""
 
-    system: str  # greenhouse, lever, ashby, workday, ... (see sources/detect.py)
-    token: str | None = None  # only for greenhouse, lever and ashby
+    system: str  # a hiring-system kind (ATS_KINDS), workday, ... (see sources/detect.py)
+    token: str | None = None  # only for the hiring systems we read (ATS_KINDS)
     region: Region = "global"
     url: str | None = Field(default=None, max_length=1000)  # the link found (to check by hand)
 
@@ -327,3 +363,76 @@ class Source(Protocol):
     def fetch(self, spec: CompanySpec, client: HttpGetter) -> SourceResult:
         """Read all open jobs of one company. Never raises: any problem becomes error_kind."""
         ...
+
+
+ProbeStatus = Literal["found", "empty", "not_found", "unsure"]
+PROBE_SAMPLE_TITLES: Final = 3  # the most sample titles a probe keeps (finder.sample_titles)
+_PROBE_NAME_CHARS: Final = 200
+_PROBE_TITLE_CHARS: Final = 120
+
+
+class FeedProbe(_Frozen):
+    """What one probe learned about one (system, token). Short values only, no page text."""
+
+    system: AtsKind
+    token: str
+    region: Region = "global"
+    status: ProbeStatus
+    job_count: int | None = None  # listed jobs seen
+    more: bool = False  # True when job_count is only a lower bound (one page read)
+    board_name: str | None = None  # the board's own name, when the feed gives one (cut to 200)
+    sample_titles: list[str] = Field(default_factory=list)  # at most 3, each cut to 120
+    board_url: str | None = Field(default=None, max_length=1000)  # public board page, by hand
+    error_kind: ErrorKind | None = None
+
+    @field_validator("board_name", mode="before")
+    @classmethod
+    def _short_name(cls, value: object) -> object:
+        return (one_line(value)[:_PROBE_NAME_CHARS] or None) if isinstance(value, str) else value
+
+    @field_validator("sample_titles", mode="before")
+    @classmethod
+    def _short_titles(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        titles = [
+            one_line(item)[:_PROBE_TITLE_CHARS] if isinstance(item, str) else item for item in value
+        ]
+        return [title for title in titles if title][:PROBE_SAMPLE_TITLES]
+
+
+class FeedAdapter(Source, Protocol):
+    """A hiring-system adapter: a Source that can also read one job and probe a token."""
+
+    def fetch_one(
+        self,
+        token: str,
+        job_id: str,
+        client: HttpGetter,
+        *,
+        region: Region = "global",
+        company_name: str | None = None,
+    ) -> RawJob | None:
+        """Read one job of a board, or None when the board does not list it. Raises FetchError."""
+        ...
+
+    def probe(self, token: str, client: HttpGetter, *, region: Region = "global") -> FeedProbe:
+        """The cheapest read that says whether this board exists and lists jobs. Never raises."""
+        ...
+
+
+UrlParts = tuple[str, list[str], dict[str, list[str]]]  # host, path segments, query
+
+
+@dataclass(frozen=True)
+class AdapterInfo:
+    """Everything the rest of the code needs to know about one adapter (one per module)."""
+
+    kind: AtsKind
+    label: str  # the name the owner sees, for example "Pinpoint"
+    make: Callable[[SourcesConfig, Callable[[str], bool]], FeedAdapter]
+    board_from_url: Callable[[UrlParts], DetectedBoard | None]  # a board page or API link
+    job_from_url: Callable[[UrlParts], tuple[str, str, Region] | None]  # (token, job id, region)
+    is_feed_url: Callable[[str, str], bool]  # (host, path): the feed size limit applies
+    board_page_url: Callable[[str, Region], str]  # the public board page, for the owner
+    candidates: Callable[[str], list[str]]  # company slug -> tokens to probe, best first

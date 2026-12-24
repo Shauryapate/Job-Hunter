@@ -31,7 +31,7 @@ from jobhunter.pipeline.run import RunSummary, load_run_config, run_pipeline
 from jobhunter.sources.domains import registrable_domain
 from jobhunter.sources.http import PoliteClient
 from jobhunter.sources.manual import raw_job_from_url
-from jobhunter.sources.registry import build_sources
+from jobhunter.sources.registry import build_sources, feed_adapters
 from tests.pipeline.conftest import CONFIG, USER_ID
 from tests.pipeline.conftest import store_engine as store_engine
 from tests.sources.conftest import FakeClock, http_config, public_resolve
@@ -608,7 +608,7 @@ def paste(
     """POST /api/jobs/manual for one link, as the API does it: read the link with the real
     adapters and a real PoliteClient, then api.jobs._store. Returns the job id."""
     sources = build_sources(cfg.sources, lambda text: role_family(text, cfg.roles) is not None)
-    adapters = {kind: sources[kind] for kind in ("greenhouse", "lever", "ashby")}
+    adapters = feed_adapters(sources)
     client = PoliteClient(http_config(), tmp_path / "cache", clock, resolve=public_resolve)
     try:
         raw = raw_job_from_url(url, client, cfg.sources, adapters)

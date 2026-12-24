@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from jobhunter.sources import detect
 from jobhunter.sources.base import DetectedBoard
 from jobhunter.sources.detect import (
+    JS_ONLY,
     board_from_job_url,
     detect_board,
     name_only_system,
@@ -88,8 +90,8 @@ def test_supported_board_beats_a_named_system() -> None:
         ("acme.keka.com", "keka"),
         ("acme.zohorecruit.com", "zohorecruit"),
         ("acme.freshteam.com", "freshteam"),
-        ("apply.workable.com", "workable"),
-        ("acme.teamtailor.com", "teamtailor"),
+        ("www.workable.com", "workable"),  # apply.workable.com/{account} is a board (T5)
+        ("app.teamtailor.com", "teamtailor"),  # {sub}.teamtailor.com is a board (T5)
         ("acme.recruitee.com", "recruitee"),
         ("eabc.fa.us2.oraclecloud.com", "oraclecloud"),
         ("acme.phenompeople.com", "phenom"),
@@ -298,3 +300,182 @@ def test_not_read_link_counts_the_page_url_itself() -> None:
 )
 def test_not_read_link_is_none_for_other_pages(html: str) -> None:
     assert not_read_link(PAGE, html) is None
+
+
+# ---------------------------------------------------------------- new boards (T5, design 2.2 E)
+
+
+@pytest.mark.parametrize(
+    ("url", "board"),
+    [
+        ("https://kestrel.pinpointhq.com/", ("pinpoint", "kestrel")),
+        ("https://kestrel.pinpointhq.com/en/postings/4417", ("pinpoint", "kestrel")),
+        ("https://kestrel.teamtailor.com/jobs", ("teamtailor", "kestrel.teamtailor.com")),
+        ("https://Kestrel.Teamtailor.com/", ("teamtailor", "kestrel.teamtailor.com")),
+        ("https://apply.workable.com/kestrel/", ("workable", "kestrel")),
+        ("https://www.workable.com/api/accounts/kestrel", ("workable", "kestrel")),
+    ],
+)
+def test_the_new_boards_are_found_with_their_token(url: str, board: tuple[str, str]) -> None:
+    assert detect_board(url, "") == DetectedBoard(system=board[0], token=board[1])
+    assert detect_board(PAGE, f'<a href="{url}">Jobs</a>') == DetectedBoard(
+        system=board[0], token=board[1]
+    )
+
+
+@pytest.mark.parametrize(
+    ("url", "system"),
+    [
+        ("https://www.pinpointhq.com/careers", "pinpoint"),  # reserved: named only (3.1)
+        ("https://app.teamtailor.com/jobs", "teamtailor"),  # reserved: named only
+        ("https://apply.workable.com/j/AB12CD34EF", "workable"),  # a job code, no account
+    ],
+)
+def test_reserved_hosts_of_the_new_systems_are_never_a_token(url: str, system: str | None) -> None:
+    board = detect_board(url, "")
+    assert (board.system, board.token) == (system, None) if board else system is None
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "https://kestrel.pinpointhq.com/postings/4417",
+            ("pinpoint", "kestrel", "4417", "global"),
+        ),
+        (
+            "https://kestrel.teamtailor.com/jobs/5123-data-analyst",
+            ("teamtailor", "kestrel.teamtailor.com", "5123", "global"),
+        ),
+        (
+            "https://apply.workable.com/kestrel/j/AB12CD34EF/",
+            ("workable", "kestrel", "AB12CD34EF", "global"),
+        ),
+    ],
+)
+def test_job_links_of_the_new_systems(url: str, expected: tuple[str, str, str, str]) -> None:
+    assert board_from_job_url(url) == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://kestrel.pinpointhq.com/",
+        "https://kestrel.teamtailor.com/jobs",
+        "https://apply.workable.com/kestrel/",
+        "https://kestrel.teamtailor.com/jobs/data-analyst",  # no numeric id
+    ],
+)
+def test_board_pages_of_the_new_systems_are_not_job_links(url: str) -> None:
+    assert board_from_job_url(url) is None
+
+
+def test_a_job_link_whose_id_the_job_id_rule_refuses_is_nothing() -> None:
+    """Pinpoint refuses an id with "_" itself (the shared check is in test_adapters_list.py)."""
+    assert board_from_job_url("https://kestrel.pinpointhq.com/postings/a_b") is None
+
+
+# ---------------------------------------------------------------- one board per page (3.5)
+
+
+def test_two_different_boards_give_the_first_system_without_a_token() -> None:
+    html = (
+        '<a href="https://kestrel.teamtailor.com/jobs">Jobs</a>'
+        '<a href="https://lumenridge.pinpointhq.com/">Our client</a>'
+    )
+    assert detect_board(PAGE, html) == DetectedBoard(system="teamtailor")
+
+
+def test_the_page_url_and_another_board_on_it_are_two_boards() -> None:
+    html = '<a href="https://boards.greenhouse.io/zenithlabs">Sister company</a>'
+    assert detect_board("https://jobs.lever.co/zenith", html) == DetectedBoard(system="lever")
+
+
+def test_the_same_lever_site_on_two_regions_is_two_boards() -> None:
+    html = '<a href="https://jobs.lever.co/acme">a</a><a href="https://jobs.eu.lever.co/acme">b</a>'
+    assert detect_board(PAGE, html) == DetectedBoard(system="lever")
+
+
+def test_one_board_in_several_spellings_is_one_board() -> None:
+    html = (
+        '<script src="https://boards.greenhouse.io/embed/job_board/js?for=Zenith"></script>'
+        '<a href="https://job-boards.greenhouse.io/zenith/jobs/4001">One job</a>'
+        '<a href="https://boards-api.greenhouse.io/v1/boards/zenith/jobs">API</a>'
+    )
+    assert detect_board(PAGE, html) == DetectedBoard(system="greenhouse", token="Zenith")
+
+
+def test_two_boards_still_beat_a_named_system() -> None:
+    html = (
+        '<a href="https://acme.wd3.myworkdayjobs.com/x">w</a>'
+        '<a href="https://jobs.lever.co/acme">l</a>'
+        '<a href="https://jobs.ashbyhq.com/acme">a</a>'
+    )
+    assert detect_board(PAGE, html) == DetectedBoard(system="lever")
+
+
+# ------------------------------------- JavaScript-only systems (design 2026-12-23 section 6)
+
+JS_ONLY_URLS = {
+    "phenom": "https://cdn.phenompeople.com/CareerConnectResources/kestrel/app.js",
+    "oraclecloud": "https://ekst.fa.ap1.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1",
+    "eightfold": "https://kestrel.eightfold.ai/careers",
+    "turbohire": "https://kestrel.turbohire.co/careers",
+}
+
+
+def test_the_javascript_only_systems_are_exactly_four() -> None:
+    assert frozenset({"phenom", "oraclecloud", "eightfold", "turbohire"}) == JS_ONLY
+
+
+@pytest.mark.parametrize(("system", "url"), JS_ONLY_URLS.items(), ids=JS_ONLY_URLS)
+def test_javascript_only_systems_are_named_but_still_read(system: str, url: str) -> None:
+    """Named by host, no token, and not a system we do not read: the page is still read."""
+    assert name_only_system(url) == system
+    assert detect_board(PAGE, f'<a href="{url}">Jobs</a>') == DetectedBoard(system=system)
+    assert not_read_system(url) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://kestrel.wd3.myworkdayjobs.com/External",
+        "https://jobs.smartrecruiters.com/KestrelLabs/1",
+        "https://kestrel.keka.com/careers",
+        "https://kestrel.darwinbox.in/ms/candidate/careers",
+    ],
+)
+def test_a_system_we_do_not_read_is_never_javascript_only(url: str) -> None:
+    assert not_read_system(url) is not None and name_only_system(url) not in JS_ONLY
+
+
+def test_the_turbohire_home_page_itself_is_not_a_board() -> None:
+    assert name_only_system("https://turbohire.co/") is None
+
+
+@pytest.mark.parametrize("host", ["www.pinpointhq.com", "app.pinpointhq.com", "api.pinpointhq.com"])
+def test_a_page_linking_only_a_reserved_pinpoint_host_names_pinpoint_without_a_token(
+    host: str,
+) -> None:
+    """Design 3.1: Pinpoint's own hosts are never a board, but a careers page that links only
+    to one of them is still named "pinpoint" (no token: nothing is delegated or saved), like
+    the Teamtailor and Workable vendor hosts. The careers reader still reads such a page."""
+    html = f'<a href="https://{host}/careers">Jobs</a>'
+
+    assert detect_board(PAGE, html) == DetectedBoard(system="pinpoint", token=None)
+    assert name_only_system(f"https://{host}/careers") == "pinpoint"
+    assert not_read_system(f"https://{host}/careers") is None
+
+
+def test_a_pinpoint_board_host_is_still_a_board_with_its_token() -> None:
+    html = (
+        '<a href="https://kestrel.pinpointhq.com/">Jobs</a>'
+        ' <a href="https://www.pinpointhq.com/">Pinpoint</a>'
+    )
+
+    assert detect_board(PAGE, html) == DetectedBoard(system="pinpoint", token="kestrel")
+
+
+def test_the_not_read_systems_are_exactly_the_four() -> None:
+    """The Pinpoint row names a system; it adds nothing to the systems never read."""
+    assert {"workday", "smartrecruiters", "keka", "darwinbox"} == detect._NOT_READ

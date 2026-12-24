@@ -1,6 +1,9 @@
 import type {
+  AtsKindOut,
   CompanyOut,
+  ConfirmFeedOut,
   DecisionOut,
+  FeedProbeOut,
   FactsBank,
   JobDetailOut,
   JobOut,
@@ -209,6 +212,45 @@ export function makeMeta(): MetaOut {
     cities: ["Pune", "Bangalore"],
     source_kinds: ["greenhouse", "lever"],
     categories: [],
+    ats_kinds: makeAtsKinds(),
+  };
+}
+
+/** The six feed systems as GET /api/meta lists them (registry order). */
+export function makeAtsKinds(): AtsKindOut[] {
+  return [
+    { key: "greenhouse", label: "Greenhouse", may_close: true },
+    { key: "lever", label: "Lever", may_close: true },
+    { key: "ashby", label: "Ashby", may_close: true },
+    { key: "pinpoint", label: "Pinpoint", may_close: false },
+    { key: "teamtailor", label: "Teamtailor", may_close: false },
+    { key: "workable", label: "Workable", may_close: false },
+  ];
+}
+
+export function makeProbe(overrides: Partial<FeedProbeOut> = {}): FeedProbeOut {
+  return {
+    system: "greenhouse",
+    token: "kestrellabs",
+    region: "global",
+    status: "found",
+    job_count: 12,
+    more: false,
+    board_name: "Kestrel Labs",
+    sample_titles: ["Data Scientist", "ML Engineer", "Data Analyst"],
+    board_url: "https://boards.example.com/kestrellabs",
+    error_kind: null,
+    note: null,
+    ...overrides,
+  };
+}
+
+export function makeConfirmFeed(overrides: Partial<ConfirmFeedOut> = {}): ConfirmFeedOut {
+  return {
+    ...makeCompany({ id: 5, name: "Kestrel Labs", slug: "kestrel-labs", ats: "greenhouse", ats_token: "kestrellabs", check_status: "unverified" }),
+    old_open_jobs: 0,
+    may_close: true,
+    ...overrides,
   };
 }
 

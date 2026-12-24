@@ -15,8 +15,10 @@ from typing import Any
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from jobhunter.config import PROJECT_ROOT, Settings
+from jobhunter.pipeline import config as pipeline_config
 from jobhunter.pipeline.config import (
     MIN_GAP_SECONDS,
     PipelineConfig,
@@ -27,7 +29,7 @@ from jobhunter.pipeline.config import (
     load_roles_config,
     load_sources_config,
 )
-from jobhunter.sources.base import SOURCE_KINDS
+from jobhunter.sources.base import ATS_KINDS, SOURCE_KINDS, FeedProbe
 
 REAL_SOURCES = PROJECT_ROOT / "config" / "sources.yaml"
 
@@ -247,6 +249,193 @@ def test_a_bad_daily_time_is_rejected(write: Writer) -> None:
     assert "schedule.daily_time" in _bad(load_sources_config, "sources")
 
 
+# ---------------------------------------------------------------- sources.yaml: feeds, finder
+
+NEW_FEEDS = ("pinpoint", "teamtailor", "workable")
+
+
+def test_the_real_feed_rules_list_every_hiring_system_once(settings: Settings) -> None:
+    """ADR-012 point 8: the three old feeds keep closing; the three new ones close nothing."""
+    feeds = load_sources_config().feeds
+    assert list(feeds) == list(ATS_KINDS)
+    for kind in ("greenhouse", "lever", "ashby"):
+        assert (feeds[kind].empty_is_proof, feeds[kind].may_close) == (True, True)
+    for kind in NEW_FEEDS:
+        assert (feeds[kind].empty_is_proof, feeds[kind].may_close) == (False, False)
+
+
+def test_the_real_source_priority_puts_the_feeds_first(settings: Settings) -> None:
+    priority = load_sources_config().jobs.source_priority
+    assert priority == [*ATS_KINDS, "careers_page", "manual"]
+    assert tuple(priority) == SOURCE_KINDS
+
+
+@pytest.mark.parametrize("section", ["feeds", "finder"])
+def test_a_missing_feeds_or_finder_section_is_rejected(write: Writer, section: str) -> None:
+    data = _real_sources()
+    del data[section]
+    write("sources", data)
+    assert section in _bad(load_sources_config, "sources")
+
+
+@pytest.mark.parametrize("kind", ATS_KINDS)
+def test_feeds_must_list_every_hiring_system(write: Writer, kind: str) -> None:
+    data = _real_sources()
+    del data["feeds"][kind]
+    write("sources", data)
+    message = _bad(load_sources_config, "sources")
+    assert "feeds" in message and kind in message
+
+
+def test_feeds_refuses_an_unknown_kind(write: Writer) -> None:
+    """A typo must fail to load, never silently get a default rule."""
+    data = _real_sources()
+    data["feeds"]["teamtalor"] = data["feeds"].pop("teamtailor")
+    write("sources", data)
+    assert "teamtalor" in _bad(load_sources_config, "sources")
+
+
+def test_feeds_refuses_a_kind_written_twice(write: Writer) -> None:
+    """Plain YAML keeps the last of two equal keys; the loader refuses the file instead."""
+    text = REAL_SOURCES.read_text(encoding="utf-8")
+    line = "  pinpoint:   {empty_is_proof: false, may_close: false}"
+    assert line in text
+    write(
+        "sources",
+        text.replace(line, f"{line}\n  pinpoint:   {{empty_is_proof: true, may_close: true}}"),
+    )
+    message = _bad(load_sources_config, "sources")
+    assert "'pinpoint' is repeated" in message
+
+
+def test_the_real_file_has_no_repeated_key(write: Writer) -> None:
+    write("sources", REAL_SOURCES.read_text(encoding="utf-8"))
+    assert load_sources_config().feeds["pinpoint"].may_close is False
+
+
+@pytest.mark.parametrize(
+    "body", [b"feeds: [unclosed\n", b"feeds:\n  a: \xff\xfe\n", None], ids=["yaml", "utf8", "gone"]
+)
+def test_the_repeated_key_check_leaves_other_read_errors_to_the_loader(
+    config_dir: Path, body: bytes | None
+) -> None:
+    """The second read only looks for a repeated key; a file that cannot be read is _load's job
+    (it already refused the file, or the file changed between the two reads)."""
+    if body is not None:
+        (config_dir / "sources.yaml").write_bytes(body)
+    assert pipeline_config._repeated_key("sources") is None
+
+
+@pytest.mark.parametrize("rule", ["empty_is_proof", "may_close"])
+def test_a_feed_rule_needs_both_flags(write: Writer, rule: str) -> None:
+    data = _real_sources()
+    del data["feeds"]["workable"][rule]
+    write("sources", data)
+    assert f"feeds.workable.{rule}" in _bad(load_sources_config, "sources")
+
+
+def test_a_feed_rule_refuses_an_unknown_flag(write: Writer) -> None:
+    data = _real_sources()
+    data["feeds"]["lever"]["may_clse"] = True
+    write("sources", data)
+    assert "feeds.lever.may_clse" in _bad(load_sources_config, "sources")
+
+
+def test_the_real_finder_limits(settings: Settings) -> None:
+    finder = load_sources_config().finder
+    assert finder.candidates_per_system == 2
+    assert finder.max_seconds == 60
+    assert finder.max_requests == 30
+    assert (finder.max_redirects, finder.max_retries) == (2, 0)
+    assert finder.sample_titles == 3
+    assert (finder.max_probes, finder.max_slugs) == (12, 10)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("max_requests", 0),
+        ("max_requests", 41),
+        ("max_redirects", 3),
+        ("max_redirects", -1),
+        ("max_retries", 1),
+        ("candidates_per_system", 0),
+        ("candidates_per_system", 3),
+        ("max_seconds", 0),
+        ("max_seconds", 301),
+        ("sample_titles", 4),
+        ("sample_titles", -1),
+        ("max_probes", 0),
+        ("max_probes", 13),
+        ("max_slugs", 0),
+        ("max_slugs", 11),
+    ],
+)
+def test_finder_limits_outside_their_range_are_rejected(
+    write: Writer, key: str, value: float
+) -> None:
+    write("sources", _sources_with("finder", key, value))
+    assert f"finder.{key}" in _bad(load_sources_config, "sources")
+
+
+def test_a_press_of_the_shipped_config_ends_well_before_its_lock_is_stale(
+    settings: Settings,
+) -> None:
+    """One press holds the run lock without a heartbeat. Shipped: 60 + 4 x (30 + 8 x 10) =
+    500 s, shorter than run.stale_minutes (15 minutes, 900 s), so the file loads."""
+    cfg = load_sources_config()
+    assert pipeline_config.worst_press_seconds(cfg.http, cfg.finder) == 500
+    assert cfg.run.stale_minutes * 60 == 900
+
+
+def _press_config(stale_minutes: int, max_seconds: float) -> dict[str, Any]:
+    data = _sources_with("run", "stale_minutes", stale_minutes)
+    data["finder"]["max_seconds"] = max_seconds
+    return data
+
+
+def test_a_lock_that_could_go_stale_during_a_press_is_refused(write: Writer) -> None:
+    """stale_minutes 2 (120 s) with the shipped finder values (a press up to 500 s): another
+    process could take the lock of a press still fetching. The message names both keys."""
+    write("sources", _sources_with("run", "stale_minutes", 2))
+    message = _bad(load_sources_config, "sources")
+    assert "finder.max_seconds" in message and "run.stale_minutes" in message
+    assert "500 seconds" in message
+
+
+@pytest.mark.parametrize(
+    ("max_seconds", "loads"),
+    [(99.5, True), (100, False), (100.5, False)],  # one hop is 440 s; 9 minutes is 540 s
+)
+def test_a_press_must_end_strictly_before_the_lock_is_stale(
+    write: Writer, max_seconds: float, loads: bool
+) -> None:
+    write("sources", _press_config(9, max_seconds))
+    if loads:
+        assert load_sources_config().finder.max_seconds == max_seconds
+    else:
+        assert "run.stale_minutes" in _bad(load_sources_config, "sources")
+
+
+def test_the_finder_section_refuses_an_unknown_key(write: Writer) -> None:
+    write("sources", _sources_with("finder", "max_request", 30))
+    assert "finder.max_request" in _bad(load_sources_config, "sources")
+
+
+def test_the_teamtailor_page_size_is_100_at_most(write: Writer) -> None:
+    write("sources", _real_sources())
+    assert load_sources_config().lists.teamtailor_page_size == 100
+    write("sources", _sources_with("lists", "teamtailor_page_size", 101))
+    assert "lists.teamtailor_page_size" in _bad(load_sources_config, "sources")
+
+
+def test_the_teamtailor_page_size_defaults_to_100(write: Writer) -> None:
+    data = _real_sources()
+    del data["lists"]["teamtailor_page_size"]
+    write("sources", data)
+    assert load_sources_config().lists.teamtailor_page_size == 100
+
+
 # ---------------------------------------------------------------- roles.yaml
 
 
@@ -326,7 +515,9 @@ def test_a_seed_with_ats_but_no_token_and_no_url_is_rejected(write: Writer) -> N
     assert "needs careers_url" in _bad(load_companies_file, "companies")
 
 
-@pytest.mark.parametrize("ats", ["greenhouse", "lever", "ashby"])
+@pytest.mark.parametrize(
+    "ats", ["greenhouse", "lever", "ashby", "pinpoint", "teamtailor", "workable"]
+)
 def test_a_known_hiring_system_without_token_is_rejected(write: Writer, ats: str) -> None:
     write("companies", _companies_with(ats=ats, careers_url="https://cobalt.example/careers"))
     assert "ats_token is required" in _bad(load_companies_file, "companies")
@@ -428,3 +619,14 @@ def test_the_whole_pipeline_config_loads(all_valid: None) -> None:
 def test_the_first_bad_file_is_named(all_valid: None, write: Writer) -> None:
     write("locations", {**LOCATIONS, "tier1": ["Atlantis"]})
     assert "Atlantis" in _bad(load_pipeline_config, "locations")
+
+
+# ---------------------------------------------------------------- sources/base.py FeedProbe
+
+
+def test_a_probe_never_turns_one_title_string_into_letters() -> None:
+    """sample_titles must be a list: a lone string is refused, never split into characters."""
+    with pytest.raises(ValidationError):
+        FeedProbe.model_validate(
+            {"system": "pinpoint", "token": "kestrel", "status": "found", "sample_titles": "Lead"}
+        )

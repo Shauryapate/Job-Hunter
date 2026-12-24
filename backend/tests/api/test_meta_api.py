@@ -24,7 +24,7 @@ def test_meta_comes_from_the_config_files(client: TestClient, config_dir: Path) 
     answer = client.get("/api/meta")
     assert answer.status_code == 200
     body = answer.json()
-    assert set(body) == {"families", "cities", "source_kinds", "categories"}
+    assert set(body) == {"families", "cities", "source_kinds", "categories", "ats_kinds"}
     roles = yaml.safe_load((CONFIG / "roles.yaml").read_text(encoding="utf-8"))
     assert body["families"] == [
         {"key": key, "label": family["label"]} for key, family in roles["families"].items()
@@ -33,7 +33,17 @@ def test_meta_comes_from_the_config_files(client: TestClient, config_dir: Path) 
     assert set(body["cities"]) == set(locations["aliases"])
     assert body["cities"] == sorted(body["cities"], key=str.lower)
     assert {"Pune", "Bangalore", "GIFT City"} <= set(body["cities"])
-    assert body["source_kinds"] == ["greenhouse", "lever", "ashby", "careers_page", "manual"]
+    # Contract change 2026-12-23 (design 7.1, Q18): the 8 kinds, in source_priority order.
+    assert body["source_kinds"] == [
+        "greenhouse",
+        "lever",
+        "ashby",
+        "pinpoint",
+        "teamtailor",
+        "workable",
+        "careers_page",
+        "manual",
+    ]
     assert "gift_city_fintech" in body["categories"] and len(body["categories"]) == 8
 
 

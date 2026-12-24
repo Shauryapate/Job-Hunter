@@ -45,7 +45,7 @@ describe("RunsPage", () => {
     api.listRuns.mockResolvedValue([makeRun({ status: "partial", totals })]);
     renderPage();
     expect(await screen.findByText(/9 companies \(3 need a manual check, 1 failed\)/)).toBeInTheDocument();
-    expect(screen.getByText("partial")).toBeInTheDocument();
+    expect(screen.getByText("Partly done")).toBeInTheDocument();
   });
 
   it("shows an ok run with manual checks as ok", async () => {

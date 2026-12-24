@@ -75,7 +75,7 @@ describe("api client", () => {
 
   it("reports an unreachable backend", async () => {
     mockFetch(new TypeError("Failed to fetch"));
-    await expect(getStatus()).rejects.toThrow("Cannot reach the backend. Start it with ./jh.ps1 dev or ./jh.ps1 up.");
+    await expect(getStatus()).rejects.toThrow("Cannot reach the backend. Start it with make dev. On Windows use ./jh.ps1 dev.");
   });
 
   it("parseResume sends multipart when a file is given and nothing otherwise", async () => {

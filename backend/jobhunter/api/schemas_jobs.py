@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from jobhunter.pipeline.config import Category
+from jobhunter.sources.base import AtsKind, ProbeStatus, Region
 from jobhunter.tracker.decisions import Decision, TrackerStatus
 
 Country = Literal["IN", "other", "unknown"]
@@ -183,6 +184,54 @@ class CompanyPatch(_CompanyFields):
     watch: Watch | None = None
 
 
+class FeedPair(_Input):
+    """One (system, token) the page already showed, so "Look further" skips it."""
+
+    system: AtsKind
+    token: str = Field(min_length=1, max_length=200)
+
+
+class FindFeedIn(_Input):
+    """Body of POST /api/companies/{id}/find-feed."""
+
+    skip: list[FeedPair] = Field(default_factory=list, max_length=50)
+
+
+class FeedProbeOut(BaseModel):
+    """What one probe of the feed check answered (design 4.2). Short values only."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    system: AtsKind
+    token: str
+    region: Region
+    status: ProbeStatus
+    job_count: int | None
+    more: bool
+    board_name: str | None
+    sample_titles: list[str]
+    board_url: str | None
+    error_kind: str | None
+    note: str | None  # "moved to {host}", "request limit" or "time limit"
+
+
+class FindFeedOut(BaseModel):
+    probes: list[FeedProbeOut]
+
+
+class ConfirmFeedIn(_Input):
+    """Body of POST /api/companies/{id}/confirm-feed. The feed check reads global hosts only."""
+
+    system: AtsKind
+    token: str = Field(min_length=1, max_length=200)
+    region: Literal["global"] = "global"
+
+
+class ConfirmFeedOut(CompanyOut):
+    old_open_jobs: int  # open jobs of this company from other sources a run may close later
+    may_close: bool  # the new system's rule: may its reads close jobs at all
+
+
 # ---------------------------------------------------------------- runs
 
 
@@ -266,8 +315,15 @@ class FamilyOut(BaseModel):
     label: str
 
 
+class AtsKindOut(BaseModel):
+    key: AtsKind
+    label: str
+    may_close: bool  # sources.yaml feeds: may a read of this system close jobs at all
+
+
 class MetaOut(BaseModel):
     families: list[FamilyOut]
     cities: list[str]
     source_kinds: list[str]
     categories: list[str]
+    ats_kinds: list[AtsKindOut]

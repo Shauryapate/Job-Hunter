@@ -10,13 +10,29 @@ from __future__ import annotations
 
 import re
 from datetime import time
-from typing import Any, Literal
+from typing import Annotated, Any, Final, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+import yaml
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
-from jobhunter.config import load_yaml_config
-from jobhunter.sources.base import SOURCE_KINDS, Region, SourceKind
+from jobhunter.config import get_settings, load_yaml_config
+from jobhunter.sources.base import (
+    ATS_KINDS,
+    PROBE_SAMPLE_TITLES,
+    SOURCE_KINDS,
+    AtsKind,
+    Region,
+    SourceKind,
+)
 
 MIN_GAP_SECONDS = 2.0  # hard rule 5: never less than one request every 2 seconds per domain
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -47,7 +63,8 @@ class HttpConfig(_Strict):
     max_backoff_seconds: float = Field(ge=1, le=300)
     max_redirects: int = Field(ge=0, le=10)
     max_response_mb: float = Field(gt=0, le=20)  # pages and every other host
-    max_feed_mb: float = Field(default=25, gt=0, le=50)  # the official feeds, ADR-012 point 8
+    # the official feeds only (adapters.is_feed_url, or a feed read's own stay), ADR-012 point 8
+    max_feed_mb: float = Field(default=25, gt=0, le=50)
     cache_ttl_minutes: int = Field(ge=0, le=7 * 24 * 60)
     robots_cache_hours: int = Field(ge=1, le=7 * 24)
     host_failure_limit: int = Field(ge=1, le=10)
@@ -100,6 +117,7 @@ class ListsConfig(_Strict):
     """Paging of hiring-system feeds."""
 
     lever_page_size: int = Field(ge=1, le=100)
+    teamtailor_page_size: int = Field(default=100, ge=1, le=100)  # documented default; no more
     max_list_pages: int = Field(ge=1, le=100)  # more pages than this: the list counts as incomplete
 
 
@@ -116,6 +134,77 @@ class JobsConfig(_Strict):
         if sorted(value) != sorted(SOURCE_KINDS):
             raise ValueError("must list every source kind exactly once")
         return value
+
+
+class FeedRule(_Strict):
+    """How far one hiring-system feed is trusted when jobs are closed (ADR-012 point 8)."""
+
+    empty_is_proof: bool  # an empty, well-formed answer counts as a read without the old jobs
+    may_close: bool  # a complete read may close jobs (its own and old sources) at all
+
+
+def _every_feed_once(value: dict[AtsKind, FeedRule]) -> dict[AtsKind, FeedRule]:
+    """Every hiring-system kind exactly once. An unknown key already fails as a wrong kind, and
+    a repeated key is refused when the file is read (_repeated_key)."""
+    missing = [kind for kind in ATS_KINDS if kind not in value]
+    if missing:
+        raise ValueError(f"must list every hiring system; missing: {', '.join(missing)}")
+    return value
+
+
+# The feeds section: kind -> rule. A new kind starts with both rules false.
+FeedRulesConfig = Annotated[dict[AtsKind, FeedRule], AfterValidator(_every_feed_once)]
+
+
+class FinderConfig(_Strict):
+    """One press of "find this company's feed" (ADR-012 point 8 "Finding a company's feed")."""
+
+    candidates_per_system: int = Field(ge=1, le=2)  # the slug, then the slug without hyphens
+    max_seconds: float = Field(gt=0, le=300)
+    max_requests: int = Field(ge=1, le=40)  # robots.txt and redirects included
+    max_redirects: int = Field(ge=0, le=2)  # the finder's client
+    max_retries: int = Field(ge=0, le=0)  # the request cap counts on no retries
+    # the finder's client, each network step; bounds the time of one hop (feed_finder._Budget)
+    request_timeout_seconds: float = Field(ge=1, le=20)
+    sample_titles: int = Field(ge=0, le=PROBE_SAMPLE_TITLES)
+    max_probes: int = Field(ge=1, le=12)  # one press: 6 systems x 2 tokens (design 4.2)
+    max_slugs: int = Field(ge=1, le=10)  # companies per find-feeds call (design 4.8)
+
+
+# How long one request of the finder's client can take, in request time-outs, when every network
+# step answers within the time-out (sources/http.py): the connection and its TLS handshake one
+# each, sending one, the first answer bytes one, and the body is cut after 3 time-outs plus the
+# read that was going.
+TIMEOUTS_PER_REQUEST: Final = 8
+
+
+def finder_hop_requests(finder: FinderConfig) -> int:
+    """The most requests the finder's client (sources/http.py) sends for one hop of a get.
+
+    Per hop it reads robots.txt of the hop's origin once, and that read follows up to
+    max_redirects hops of its own (RFC 9309): max_redirects + 1 requests. Then the hop itself:
+    1 request. Each request is retried up to max_retries times. A cache hit, DNS and the
+    checks before a request send nothing. One get has up to max_redirects + 1 hops, so it can
+    cost max_redirects + 1 times this (12 with the finder's 2 hops and no retries); the request
+    cap is therefore checked before every hop, not once per get (feed_finder._Budget).
+    """
+    return (finder.max_redirects + 2) * (finder.max_retries + 1)
+
+
+def worst_press_seconds(http: HttpConfig, finder: FinderConfig) -> float:
+    """The longest one press of the feed check (find or confirm) can take, in seconds.
+
+    No hop starts after finder.max_seconds (feed_finder._Budget), so a press ends within
+    max_seconds plus the one hop that was going. That hop sends at most finder_hop_requests
+    requests; before each the client waits for the domain's gap, at most
+    max(http.min_gap_seconds, http.max_crawl_delay_seconds), and each then takes at most
+    TIMEOUTS_PER_REQUEST x finder.request_timeout_seconds. Shipped config: 60 + 4 x (30 + 80) =
+    500 s. Not covered: the DNS look-up, which has no time-out of its own, and a server that
+    sends its header lines one byte at a time (each read is timed, not the whole header).
+    """
+    gap = max(http.min_gap_seconds, http.max_crawl_delay_seconds)
+    one_request = gap + TIMEOUTS_PER_REQUEST * finder.request_timeout_seconds
+    return finder.max_seconds + finder_hop_requests(finder) * one_request
 
 
 class DedupeConfig(_Strict):
@@ -166,6 +255,24 @@ class SourcesConfig(_Strict):
     dedupe: DedupeConfig
     run: RunConfig
     schedule: ScheduleConfig
+    feeds: FeedRulesConfig
+    finder: FinderConfig
+
+    @model_validator(mode="after")
+    def _press_ends_before_its_lock_is_stale(self) -> SourcesConfig:
+        """A press holds the run lock and never refreshes its heartbeat, so its worst-case time
+        must be shorter than run.stale_minutes: else another process could take the lock of a
+        press that is still fetching."""
+        worst = worst_press_seconds(self.http, self.finder)
+        stale = self.run.stale_minutes
+        if worst >= stale * 60:
+            raise ValueError(
+                f"one feed check press can take up to {worst:.0f} seconds (finder.max_seconds "
+                f"plus one hop of finder.request_timeout_seconds and http.max_crawl_delay_seconds"
+                f"), which is not shorter than run.stale_minutes ({stale} minutes); lower "
+                "finder.max_seconds or raise run.stale_minutes"
+            )
+        return self
 
 
 # ---------------------------------------------------------------- roles.yaml
@@ -264,8 +371,8 @@ class CompanySeed(_Strict):
     def _source_given(self) -> CompanySeed:
         if self.careers_url is None and not (self.ats and self.ats_token):
             raise ValueError("needs careers_url, or ats with ats_token")
-        if self.ats in ("greenhouse", "lever", "ashby") and not self.ats_token:
-            raise ValueError("ats_token is required for greenhouse, lever and ashby")
+        if self.ats in ATS_KINDS and not self.ats_token:
+            raise ValueError("ats_token is required for every hiring system we read")
         return self
 
 
@@ -317,9 +424,45 @@ def _load(name: str, model: type[_Strict]) -> Any:
         raise PipelineConfigError(f"config/{name}.yaml is invalid: {_describe(exc)}") from None
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """A safe YAML loader that refuses a key written twice in one mapping (plain YAML keeps the
+    last one silently, so a repeated feed rule would be lost without a word)."""
+
+
+def _unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict[Any, Any]:
+    seen: set[object] = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node)
+        if isinstance(key, str | int | float | bool) and key in seen:
+            line = key_node.start_mark.line + 1
+            raise yaml.constructor.ConstructorError(
+                None, None, f"the key {key!r} is repeated (line {line})", key_node.start_mark
+            )
+        seen.add(key)
+    return loader.construct_mapping(node)
+
+
+_UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+
+
+def _repeated_key(name: str) -> str | None:
+    """What is repeated in config/<name>.yaml, or None. Other read errors are left to _load."""
+    path = get_settings().config_dir / f"{name}.yaml"
+    try:
+        yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+    except yaml.constructor.ConstructorError as exc:
+        return str(exc.problem)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return None
+    return None
+
+
 def load_sources_config() -> SourcesConfig:
-    """Read and validate config/sources.yaml."""
+    """Read and validate config/sources.yaml. A key written twice is refused."""
     result: SourcesConfig = _load("sources", SourcesConfig)
+    repeated = _repeated_key("sources")
+    if repeated is not None:
+        raise PipelineConfigError(f"config/sources.yaml is invalid: {repeated}")
     return result
 
 
